@@ -4,7 +4,9 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRequireAuth } from '../../context/useRequireAuth';
+import { useCart } from '../../context/CartContext';
 import {
+  OrderItemResponse,
   OrderResponse,
   OrderStatus,
   ORDER_STATUS_LABELS,
@@ -14,11 +16,105 @@ import {
   getOrderStatusBadgeClass,
   summarizeOrderItems,
 } from '../../services/order-contract';
-import { cancelOrderApi, getMyOrdersApi, OrderApiError } from '../../services/orders';
+import {
+  cancelOrderApi,
+  getMyOrdersApi,
+  getOrderByIdApi,
+  OrderApiError,
+} from '../../services/orders';
+import {
+  getProductById,
+  getProducts,
+  isSoldOut,
+  notifyProductsInvalidated,
+  Product,
+  ProductDetail,
+  ProductTopping,
+  SizeId,
+} from '../../services/api';
 import { clearAuthSession, getSafeRedirectUrl } from '../../utils/auth';
+import { CartItem, MAX_ITEM_QUANTITY } from '../../utils/cart';
 import { clearPendingOrder, loadPendingOrder } from '../../utils/checkout';
 import { calculatePrice } from '../../utils/price';
 import ConfirmDialog from '../components/ConfirmDialog';
+
+const SIZE_EXTRA_PRICES: Record<SizeId, number> = {
+  S: 0,
+  M: 6000,
+  L: 10000,
+};
+
+function appendUniqueName(list: string[], name: string): void {
+  const trimmed = name.trim();
+  if (trimmed && !list.includes(trimmed)) {
+    list.push(trimmed);
+  }
+}
+
+function buildSkippedItemsNotice(outOfStockNames: string[], hiddenNames: string[]): string {
+  const parts: string[] = [];
+  if (outOfStockNames.length > 0) {
+    parts.push(`Không thêm được: ${outOfStockNames.join(', ')}, vì đang tạm hết.`);
+  }
+  if (hiddenNames.length > 0) {
+    parts.push(`Không thêm được: ${hiddenNames.join(', ')}, vì đã ẩn.`);
+  }
+  return parts.join(' ');
+}
+
+function resolveSizeExtraPrice(
+  size: SizeId | undefined,
+  detail?: ProductDetail
+): number {
+  if (!size) return 0;
+  const matched = detail?.sizes?.find((s) => s.value === size);
+  return matched ? matched.extraPrice : (SIZE_EXTRA_PRICES[size] ?? 0);
+}
+
+function buildCartItemFromOrderItem(
+  item: OrderItemResponse,
+  menuProduct: Product,
+  detail?: ProductDetail
+): Omit<CartItem, 'id'> {
+  const currentProduct = detail ?? menuProduct;
+  const isCake = currentProduct.category === 'CAKE';
+  const size = !isCake && item.size ? item.size : undefined;
+  const sugarLevel = !isCake && item.sugarLevel ? item.sugarLevel : undefined;
+  const iceLevel = !isCake && item.iceLevel ? item.iceLevel : undefined;
+  const toppings: ProductTopping[] =
+    !isCake && Array.isArray(item.toppings) && item.toppings.length > 0 && detail
+      ? item.toppings
+          .map((oldTopping) =>
+            detail.toppings.find((currentTopping) => currentTopping.id === oldTopping.id)
+          )
+          .filter((t): t is ProductTopping => Boolean(t))
+      : [];
+
+  const unitPrice = calculatePrice({
+    basePrice: currentProduct.basePrice,
+    sizeExtraPrice: resolveSizeExtraPrice(size, detail),
+    toppings,
+    quantity: 1,
+  });
+
+  const quantity = Math.max(
+    1,
+    Math.min(MAX_ITEM_QUANTITY, Math.floor(item.quantity || 1))
+  );
+
+  return {
+    productId: currentProduct.id,
+    name: currentProduct.name,
+    imageUrl: currentProduct.imageUrl,
+    size,
+    sugarLevel,
+    iceLevel,
+    toppings,
+    note: (item.note || '').trim(),
+    unitPrice,
+    quantity,
+  };
+}
 
 function formatVndPrice(amount: number): string {
   const safeValue = calculatePrice({ basePrice: amount, toppings: [], quantity: 1 });
@@ -53,7 +149,10 @@ function formatServerOrNetworkErrorMessage(statusCode: number, rawMessage: strin
     return rawMessage;
   }
   if (statusCode === 0) {
-    return rawMessage || ORDER_ERROR_MESSAGES.NETWORK_ERROR;
+    if (!rawMessage || rawMessage === 'Failed to fetch') {
+      return ORDER_ERROR_MESSAGES.NETWORK_ERROR;
+    }
+    return rawMessage;
   }
   return rawMessage || ORDER_ERROR_MESSAGES.UNKNOWN_ERROR;
 }
@@ -71,6 +170,7 @@ function OrdersHistoryContent() {
   const { isChecking, isReady } = useRequireAuth({
     skipRedirect: isSessionExpiredRedirecting,
   });
+  const { addToCart } = useCart();
 
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -79,12 +179,16 @@ function OrdersHistoryContent() {
 
   const [confirmTargetOrder, setConfirmTargetOrder] = useState<OrderResponse | null>(null);
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [reorderingOrderId, setReorderingOrderId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
+    detail?: string;
+    showCartLink?: boolean;
   } | null>(null);
 
   const cancelInFlightRef = useRef(false);
+  const reorderInFlightRef = useRef(false);
 
   const redirectToExpiredLogin = useCallback(() => {
     setIsSessionExpiredRedirecting(true);
@@ -114,10 +218,10 @@ function OrdersHistoryContent() {
         if (!isCancelled) {
           if (err instanceof OrderApiError) {
             if (err.statusCode === 401) {
-              router.push(`/login?redirect=${encodeURIComponent('/orders')}&expired=true`);
+              redirectToExpiredLogin();
               return;
             }
-            setError(err.message || ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
+            setError(formatServerOrNetworkErrorMessage(err.statusCode, err.message));
           } else {
             setError(ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
           }
@@ -128,7 +232,7 @@ function OrdersHistoryContent() {
     return () => {
       isCancelled = true;
     };
-  }, [isReady, router]);
+  }, [isReady, redirectToExpiredLogin]);
 
   const handleManualReload = useCallback(async () => {
     setIsReloading(true);
@@ -141,10 +245,10 @@ function OrdersHistoryContent() {
     } catch (err: unknown) {
       if (err instanceof OrderApiError) {
         if (err.statusCode === 401) {
-          router.push(`/login?redirect=${encodeURIComponent('/orders')}&expired=true`);
+          redirectToExpiredLogin();
           return;
         }
-        setError(err.message || ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
+        setError(formatServerOrNetworkErrorMessage(err.statusCode, err.message));
       } else {
         setError(ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
       }
@@ -152,7 +256,7 @@ function OrdersHistoryContent() {
       setLoading(false);
       setIsReloading(false);
     }
-  }, [router]);
+  }, [redirectToExpiredLogin]);
 
   const handleOpenCancelDialog = (order: OrderResponse) => {
     if (cancelInFlightRef.current || cancellingOrderId) return;
@@ -174,6 +278,7 @@ function OrdersHistoryContent() {
 
     try {
       const cancelledOrder = await cancelOrderApi(targetOrder.id);
+      notifyProductsInvalidated();
       clearMatchingPendingOrder(targetOrder.id);
 
       setOrders((prev) =>
@@ -259,6 +364,169 @@ function OrdersHistoryContent() {
     }
   };
 
+  const handleReorder = async (order: OrderResponse) => {
+    if (
+      reorderInFlightRef.current ||
+      reorderingOrderId !== null ||
+      cancelInFlightRef.current ||
+      cancellingOrderId !== null
+    ) {
+      return;
+    }
+
+    reorderInFlightRef.current = true;
+    setReorderingOrderId(order.id);
+    setActionFeedback(null);
+
+    try {
+      const [orderDetail, menuProducts] = await Promise.all([
+        getOrderByIdApi(order.id),
+        getProducts(),
+      ]);
+
+      const orderItems = Array.isArray(orderDetail.items) ? orderDetail.items : [];
+      if (orderItems.length === 0) {
+        setActionFeedback({
+          type: 'error',
+          message: 'Đơn hàng không có món để đặt lại.',
+        });
+        return;
+      }
+
+      const visibleProductMap = new Map<string, Product>();
+      for (const product of Array.isArray(menuProducts) ? menuProducts : []) {
+        visibleProductMap.set(product.id, product);
+      }
+
+      // Chỉ gọi GET /products/:id cho món còn bán có topping (vì GET /products không trả danh sách topping)
+      const productIdsNeedingDetails = Array.from(
+        new Set(
+          orderItems
+            .filter((item) => {
+              const menuProduct = visibleProductMap.get(item.productId);
+              return (
+                Boolean(menuProduct) &&
+                !isSoldOut(menuProduct!.stock) &&
+                menuProduct!.category !== 'CAKE' &&
+                Array.isArray(item.toppings) &&
+                item.toppings.length > 0
+              );
+            })
+            .map((item) => item.productId)
+        )
+      );
+
+      const productDetailMap = new Map<string, ProductDetail | null>();
+      if (productIdsNeedingDetails.length > 0) {
+        const fetchedDetails = await Promise.all(
+          productIdsNeedingDetails.map(async (productId) => {
+            const detail = await getProductById(productId);
+            return [productId, detail] as const;
+          })
+        );
+        for (const [productId, detail] of fetchedDetails) {
+          productDetailMap.set(productId, detail);
+        }
+      }
+
+      const outOfStockNames: string[] = [];
+      const hiddenNames: string[] = [];
+      const itemsToAdd: Array<Omit<CartItem, 'id'>> = [];
+
+      for (const item of orderItems) {
+        const menuProduct = visibleProductMap.get(item.productId);
+        if (!menuProduct) {
+          appendUniqueName(hiddenNames, item.productName);
+          continue;
+        }
+
+        if (isSoldOut(menuProduct.stock)) {
+          appendUniqueName(outOfStockNames, menuProduct.name || item.productName);
+          continue;
+        }
+
+        let detail: ProductDetail | undefined;
+        if (productDetailMap.has(item.productId)) {
+          const fetchedDetail = productDetailMap.get(item.productId);
+          if (!fetchedDetail) {
+            appendUniqueName(hiddenNames, menuProduct.name || item.productName);
+            continue;
+          }
+          if (isSoldOut(fetchedDetail.stock)) {
+            appendUniqueName(outOfStockNames, fetchedDetail.name || menuProduct.name || item.productName);
+            continue;
+          }
+          detail = fetchedDetail;
+        }
+
+        itemsToAdd.push(buildCartItemFromOrderItem(item, menuProduct, detail));
+      }
+
+      const skippedNotice = buildSkippedItemsNotice(outOfStockNames, hiddenNames);
+
+      if (itemsToAdd.length === 0) {
+        setActionFeedback({
+          type: 'error',
+          message: skippedNotice
+            ? `Không thể thêm món nào vào giỏ. ${skippedNotice}`
+            : 'Không thể thêm món nào vào giỏ.',
+        });
+        return;
+      }
+
+      let addedQuantityCount = 0;
+      let addedLineCount = 0;
+      let cartLimitError: string | null = null;
+
+      for (const payload of itemsToAdd) {
+        const result = addToCart(payload);
+        if (result.ok) {
+          addedLineCount += 1;
+          addedQuantityCount += payload.quantity;
+        } else if (!cartLimitError) {
+          cartLimitError = result.error || 'Giỏ hàng chỉ được chứa tối đa 20 món khác nhau';
+        }
+      }
+
+      if (addedLineCount === 0) {
+        setActionFeedback({
+          type: 'error',
+          message: cartLimitError || 'Không thể thêm món vào giỏ hàng.',
+          detail: skippedNotice || undefined,
+        });
+        return;
+      }
+
+      const extraDetails = [skippedNotice, cartLimitError].filter(Boolean).join(' ');
+      setActionFeedback({
+        type: 'success',
+        message: `Đã thêm ${addedQuantityCount} món vào giỏ`,
+        detail: extraDetails || undefined,
+        showCartLink: true,
+      });
+    } catch (err: unknown) {
+      const parsed = parseOrderActionError(err);
+      if (parsed.statusCode === 401) {
+        redirectToExpiredLogin();
+        return;
+      }
+      if (parsed.statusCode === 404) {
+        setActionFeedback({
+          type: 'error',
+          message: parsed.message || ORDER_ERROR_MESSAGES.ORDER_NOT_FOUND,
+        });
+        return;
+      }
+      setActionFeedback({
+        type: 'error',
+        message: formatServerOrNetworkErrorMessage(parsed.statusCode, parsed.message),
+      });
+    } finally {
+      reorderInFlightRef.current = false;
+      setReorderingOrderId(null);
+    }
+  };
+
   // 1. Trạng thái Loading
   if (isChecking || !isReady || loading) {
     return (
@@ -320,20 +588,35 @@ function OrdersHistoryContent() {
         </button>
       </div>
 
-      {/* Thông báo kết quả thao tác hủy đơn ngay trong trang */}
+      {/* Thông báo kết quả thao tác hủy đơn / đặt lại ngay trong trang */}
       {actionFeedback && (
         <div
           role={actionFeedback.type === 'error' ? 'alert' : 'status'}
           data-testid={
             actionFeedback.type === 'error' ? 'orders-action-error' : 'orders-action-success'
           }
-          className={`flex items-start justify-between gap-3 rounded-control border px-4 py-3 text-sm font-medium shadow-soft ${
+          className={`sticky top-24 z-30 flex items-start justify-between gap-3 rounded-control border bg-cream px-4 py-3 text-sm font-medium shadow-soft ${
             actionFeedback.type === 'error'
-              ? 'border-error/45 bg-error/10 text-error'
-              : 'border-moss/60 bg-tan/35 text-kombu'
+              ? 'border-error/45 text-error'
+              : 'border-moss/60 text-kombu'
           }`}
         >
-          <span>{actionFeedback.message}</span>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{actionFeedback.message}</span>
+              {actionFeedback.showCartLink && (
+                <Link
+                  href="/cart"
+                  className="font-bold underline underline-offset-2 text-kombu hover:text-noir transition"
+                >
+                  Xem giỏ hàng
+                </Link>
+              )}
+            </div>
+            {actionFeedback.detail && (
+              <p className="text-xs font-medium text-error">{actionFeedback.detail}</p>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setActionFeedback(null)}
@@ -375,6 +658,24 @@ function OrdersHistoryContent() {
               order.status === 'PENDING' || order.status === 'PAYMENT_FAILED';
             const canCancel = isOrderCancellable(order.status);
             const isCancellingThis = cancellingOrderId === order.id;
+            const isReorderingThis = reorderingOrderId === order.id;
+            const promoCode =
+              typeof order.promotionCode === 'string' && order.promotionCode.trim()
+                ? order.promotionCode.trim()
+                : null;
+            const discountAmount =
+              typeof order.discountAmount === 'number' && Number.isFinite(order.discountAmount)
+                ? order.discountAmount
+                : 0;
+            const pointsUsed =
+              typeof order.pointsUsed === 'number' && Number.isFinite(order.pointsUsed)
+                ? order.pointsUsed
+                : 0;
+            const hasPromoOrPoints = Boolean(
+              promoCode || discountAmount > 0 || pointsUsed > 0
+            );
+            const showPointsRefundNotice =
+              order.status === 'CANCELLED' && pointsUsed > 0;
 
             return (
               <div
@@ -407,9 +708,46 @@ function OrdersHistoryContent() {
                 </Link>
 
                 <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <p className="text-sm text-noir/75 font-medium line-clamp-2 sm:line-clamp-1 break-words">
-                    {summarizeOrderItems(order.items)}
-                  </p>
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-sm text-noir/75 font-medium line-clamp-2 sm:line-clamp-1 break-words">
+                      {summarizeOrderItems(order.items)}
+                    </p>
+
+                    {(hasPromoOrPoints || showPointsRefundNotice) && (
+                      <div
+                        data-testid={`order-card-loyalty-${order.orderNumber}`}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-noir/75"
+                      >
+                        {promoCode && (
+                          <span>
+                            Mã đã dùng: <strong className="text-kombu">{promoCode}</strong>
+                          </span>
+                        )}
+                        {discountAmount > 0 && (
+                          <span>
+                            Tiền giảm:{' '}
+                            <strong className="text-kombu">
+                              -{formatVndPrice(discountAmount)}
+                            </strong>
+                          </span>
+                        )}
+                        {pointsUsed > 0 && (
+                          <span>
+                            Điểm đã dùng:{' '}
+                            <strong className="text-kombu">{pointsUsed} điểm</strong>
+                          </span>
+                        )}
+                        {showPointsRefundNotice && (
+                          <span
+                            data-testid={`order-card-points-refund-${order.orderNumber}`}
+                            className="inline-flex items-center rounded-control border border-moss/45 bg-moss/15 px-2 py-0.5 font-semibold text-kombu"
+                          >
+                            Đã hoàn lại {pointsUsed} điểm
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 flex-wrap">
                     <span className="font-display text-base sm:text-lg font-bold text-kombu">
@@ -426,13 +764,23 @@ function OrdersHistoryContent() {
                     {canCancel && (
                       <button
                         type="button"
-                        disabled={cancellingOrderId !== null}
+                        disabled={cancellingOrderId !== null || reorderingOrderId !== null}
                         onClick={() => handleOpenCancelDialog(order)}
                         className="inline-flex items-center justify-center px-3.5 py-1.5 bg-cream hover:bg-error/10 text-error border border-error/45 font-semibold rounded-control text-xs transition disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                       >
                         {isCancellingThis ? 'Đang hủy...' : 'Hủy đơn'}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={reorderingOrderId !== null || cancellingOrderId !== null}
+                      onClick={() => {
+                        void handleReorder(order);
+                      }}
+                      className="inline-flex items-center justify-center px-3.5 py-1.5 bg-cream hover:bg-tan/35 text-kombu border border-kombu/40 font-semibold rounded-control text-xs transition disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {isReorderingThis ? 'Đang thêm...' : 'Đặt lại'}
+                    </button>
                     <Link
                       href={`/orders/${order.id}`}
                       className="text-xs font-semibold text-kombu group-hover:translate-x-0.5 transition"

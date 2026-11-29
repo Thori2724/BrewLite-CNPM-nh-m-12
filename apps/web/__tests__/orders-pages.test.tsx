@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import OrderDetailPage from '../app/orders/[id]/page';
 import OrdersHistoryPage from '../app/orders/page';
 import { AuthProvider } from '../context/AuthContext';
+import { CartProvider } from '../context/CartContext';
 import { AUTH_STORAGE_KEY } from '../utils/auth';
 import { CART_STORAGE_KEY } from '../utils/cart';
 import { PENDING_ORDER_STORAGE_KEY } from '../utils/checkout';
@@ -21,6 +22,14 @@ import {
   type OrderStatus,
 } from '../services/order-contract';
 import { MOCK_SEED_ORDERS } from '../mocks/mock-orders';
+import {
+  MOCK_ICE_LEVELS,
+  MOCK_PRODUCTS,
+  MOCK_SIZES,
+  MOCK_SUGAR_LEVELS,
+  MOCK_TOPPINGS,
+} from '../mocks/mock-products';
+import * as apiService from '../services/api';
 import * as ordersService from '../services/orders';
 import * as navigation from 'next/navigation';
 
@@ -47,6 +56,15 @@ vi.mock('../services/orders', async () => {
     getOrderByIdApi: vi.fn(),
     getMyOrdersApi: vi.fn(),
     cancelOrderApi: vi.fn(),
+  };
+});
+
+vi.mock('../services/api', async () => {
+  const actual = await vi.importActual<typeof import('../services/api')>('../services/api');
+  return {
+    ...actual,
+    getProducts: vi.fn(),
+    getProductById: vi.fn(),
   };
 });
 
@@ -82,7 +100,7 @@ describe('Task 18 - Bảng nhãn tiếng Việt & Tiện ích định dạng đ�
     // 2 hình thức thanh toán (PaymentMethod)
     expect(PAYMENT_METHOD_LABELS).toEqual({
       WALLET: 'Ví điện tử (ZaloPay/Momo)',
-      CARD: 'Thẻ ngân hàng',
+      CARD: 'Chuyển khoản ngân hàng',
     });
 
     // 3 trạng thái thanh toán (PaymentStatus)
@@ -192,11 +210,17 @@ describe('Task 18 - Trang chi tiết & theo dõi đơn hàng (/orders/[id])', ()
     // Tổng tiền đơn hàng nguyên vẹn từ server: 136.000đ
     expect(screen.getByTestId('order-total-amount')).toHaveTextContent('136.000đ');
 
-    // Lịch sử thanh toán: hiện Ví điện tử (ZaloPay/Momo), •••• 4321, Thành công
+    // Lịch sử thanh toán: hiện Ví điện tử (ZaloPay/Momo), thời gian, Thành công; KHÔNG hiện •••• hay 4 số cuối
     const paymentItem = screen.getByTestId('payment-history-item');
     expect(within(paymentItem).getByText('Ví điện tử (ZaloPay/Momo)')).toBeInTheDocument();
-    expect(within(paymentItem).getByText('•••• 4321')).toBeInTheDocument();
+    expect(
+      within(paymentItem).getByText(
+        `Thời gian: ${formatVietnamDateTime(paidOrder.payments![0].createdAt)}`
+      )
+    ).toBeInTheDocument();
     expect(within(paymentItem).getByText('Thành công')).toBeInTheDocument();
+    expect(within(paymentItem).queryByText(/••••/)).not.toBeInTheDocument();
+    expect(within(paymentItem).queryByText(/4321/)).not.toBeInTheDocument();
 
     // Đơn PAID không hiện nút thử lại thanh toán nhưng CÓ nút Hủy đơn (Task 14)
     expect(screen.queryByRole('button', { name: /thanh toán/i })).not.toBeInTheDocument();
@@ -263,6 +287,61 @@ describe('Task 18 - Trang chi tiết & theo dõi đơn hàng (/orders/[id])', ()
       );
     });
     expect(ordersService.getOrderByIdApi).not.toHaveBeenCalled();
+  });
+
+  it('6b. Lịch sử thanh toán có accountLast4: KHÔNG hiện "••••" hay 4 số cuối, vẫn hiện phương thức, thời gian, trạng thái và lý do lỗi', async () => {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    const orderWithPayments: OrderResponse = {
+      ...MOCK_SEED_ORDERS[2],
+      id: 'ord-hide-last4-check',
+      orderNumber: 2468,
+      status: 'PAID',
+      createdAt: '2026-11-05T04:00:00.000Z',
+      payments: [
+        {
+          id: 'pay-failed-1',
+          method: 'CARD',
+          accountLast4: '0000',
+          status: 'FAILED',
+          failureReason: 'Giao dịch bị từ chối (mô phỏng)',
+          createdAt: '2026-11-05T04:05:00.000Z',
+        },
+        {
+          id: 'pay-success-2',
+          method: 'WALLET',
+          accountLast4: '0001',
+          status: 'SUCCESS',
+          failureReason: null,
+          createdAt: '2026-11-05T04:08:00.000Z',
+        },
+      ],
+    };
+    mockParams = { id: orderWithPayments.id };
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(orderWithPayments);
+
+    renderOrderDetail();
+
+    expect(await screen.findByTestId('order-number-heading')).toHaveTextContent('#2468');
+    const paymentItems = screen.getAllByTestId('payment-history-item');
+    expect(paymentItems).toHaveLength(2);
+
+    // Giao dịch mới nhất (WALLET - SUCCESS) lên trước
+    expect(within(paymentItems[0]).getByText('Ví điện tử (ZaloPay/Momo)')).toBeInTheDocument();
+    expect(within(paymentItems[0]).getByText('Thời gian: 05/11/2026 11:08')).toBeInTheDocument();
+    expect(within(paymentItems[0]).getByText('Thành công')).toBeInTheDocument();
+
+    // Giao dịch thất bại (CARD - FAILED) vẫn hiện phương thức, thời gian, trạng thái và lý do lỗi
+    expect(within(paymentItems[1]).getByText('Chuyển khoản ngân hàng')).toBeInTheDocument();
+    expect(within(paymentItems[1]).getByText('Thời gian: 05/11/2026 11:05')).toBeInTheDocument();
+    expect(within(paymentItems[1]).getByText('Thất bại')).toBeInTheDocument();
+    expect(
+      within(paymentItems[1]).getByText('Lý do lỗi: Giao dịch bị từ chối (mô phỏng)')
+    ).toBeInTheDocument();
+
+    // Tuyệt đối không hiển thị •••• hay 4 số cuối ở chi tiết đơn
+    expect(screen.queryByText(/••••/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0000/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0001/)).not.toBeInTheDocument();
   });
 });
 
@@ -1117,6 +1196,636 @@ describe('Task 14 - Hủy đơn hàng phía khách hàng (/orders và /orders/[i
     await user.click(screen.getByRole('button', { name: 'Hủy đơn' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận hủy' }));
     expect(await screen.findByText('Đã hủy đơn #1002.')).toBeInTheDocument();
+  });
+
+  it('26. Đơn có pointsUsed > 0 khi hủy hoặc xem lại ở trạng thái CANCELLED hiện "Đã hoàn lại N điểm" trên cả /orders và /orders/[id]', async () => {
+    const user = userEvent.setup();
+    const paidWithPoints = cloneOrder(MOCK_SEED_ORDERS[0], {
+      id: 'order-paid-with-points',
+      orderNumber: 2099,
+      status: 'PAID',
+      pointsUsed: 12,
+      totalAmount: 124000,
+    });
+    const cancelledWithPoints = cloneOrder(paidWithPoints, { status: 'CANCELLED' });
+
+    // 1. Hủy trên /orders/[id] -> hiện cả "Tiền sẽ được hoàn lại (mô phỏng)" và "Đã hoàn lại 12 điểm"
+    mockParams = { id: paidWithPoints.id };
+    vi.mocked(ordersService.getOrderByIdApi)
+      .mockResolvedValueOnce(paidWithPoints)
+      .mockResolvedValueOnce(cancelledWithPoints);
+    vi.mocked(ordersService.cancelOrderApi).mockResolvedValueOnce(cancelledWithPoints);
+
+    const detailView = renderOrderDetailPage();
+    await user.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận hủy' }));
+
+    expect(await screen.findByTestId('order-refund-notice')).toHaveTextContent(
+      'Tiền sẽ được hoàn lại (mô phỏng)'
+    );
+    expect(screen.getByTestId('order-points-refund-notice')).toHaveTextContent(
+      'Đã hoàn lại 12 điểm'
+    );
+    detailView.unmount();
+
+    // 2. Trên /orders -> hủy đơn có pointsUsed > 0 hiện "Đã hoàn lại 12 điểm"; đơn pointsUsed = 0 không hiện
+    const pendingZeroPoints = cloneOrder(MOCK_SEED_ORDERS[1], {
+      id: 'order-cancelled-no-points',
+      orderNumber: 2098,
+      status: 'CANCELLED',
+      pointsUsed: 0,
+    });
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([
+      paidWithPoints,
+      pendingZeroPoints,
+    ]);
+    vi.mocked(ordersService.cancelOrderApi).mockResolvedValueOnce(cancelledWithPoints);
+
+    renderOrdersListPage();
+    const card2099 = await screen.findByTestId('order-card-2099');
+    await user.click(within(card2099).getByRole('button', { name: 'Hủy đơn' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận hủy' }));
+
+    expect(await screen.findByTestId('order-card-points-refund-2099')).toHaveTextContent(
+      'Đã hoàn lại 12 điểm'
+    );
+    expect(screen.queryByTestId('order-card-points-refund-2098')).not.toBeInTheDocument();
+  });
+
+  it('27. Trang /orders và /orders/[id] hiển thị đủ trạng thái loading và error kèm nút Thử lại', async () => {
+    const user = userEvent.setup();
+
+    // 1. /orders: loading -> error -> Thử lại thành công
+    let resolvePendingList!: (val: OrderResponse[]) => void;
+    vi.mocked(ordersService.getMyOrdersApi).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingList = resolve;
+        })
+    );
+
+    const listView = renderOrdersListPage();
+    expect(await screen.findByTestId('orders-history-loading')).toHaveTextContent(
+      'Đang tải danh sách đơn hàng...'
+    );
+    await waitFor(() => {
+      expect(ordersService.getMyOrdersApi).toHaveBeenCalledTimes(1);
+    });
+
+    resolvePendingList([]);
+    await screen.findByTestId('orders-history-empty');
+    listView.unmount();
+
+    vi.mocked(ordersService.getMyOrdersApi)
+      .mockRejectedValueOnce(
+        new ordersService.OrderApiError(0, 'Không thể kết nối đến máy chủ. Vui lòng thử lại.')
+      )
+      .mockResolvedValueOnce([cloneOrder(MOCK_SEED_ORDERS[0])]);
+
+    const listErrView = renderOrdersListPage();
+    const errBox = await screen.findByTestId('orders-history-error');
+    expect(errBox).toHaveTextContent(/không thể kết nối đến máy chủ/i);
+
+    await user.click(within(errBox).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('#1001')).toBeInTheDocument();
+    listErrView.unmount();
+
+    // 2. /orders/[id]: loading -> error -> Thử lại thành công
+    mockParams = { id: MOCK_SEED_ORDERS[0].id };
+    let resolvePendingDetail!: (val: OrderResponse) => void;
+    vi.mocked(ordersService.getOrderByIdApi).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingDetail = resolve;
+        })
+    );
+
+    const detailLoadView = renderOrderDetailPage();
+    expect(await screen.findByTestId('order-detail-loading')).toHaveTextContent(
+      'Đang tải thông tin đơn hàng...'
+    );
+    await waitFor(() => {
+      expect(ordersService.getOrderByIdApi).toHaveBeenCalledTimes(1);
+    });
+    resolvePendingDetail(cloneOrder(MOCK_SEED_ORDERS[0]));
+    expect(await screen.findByTestId('order-number-heading')).toHaveTextContent('#1001');
+    detailLoadView.unmount();
+
+    vi.mocked(ordersService.getOrderByIdApi)
+      .mockRejectedValueOnce(
+        new ordersService.OrderApiError(0, 'Không thể kết nối đến máy chủ. Vui lòng thử lại.')
+      )
+      .mockResolvedValueOnce(cloneOrder(MOCK_SEED_ORDERS[0]));
+
+    renderOrderDetailPage();
+    const detailErrBox = await screen.findByTestId('order-detail-error');
+    expect(detailErrBox).toHaveTextContent(/không thể kết nối đến máy chủ/i);
+
+    await user.click(within(detailErrBox).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByTestId('order-number-heading')).toHaveTextContent('#1001');
+  });
+
+  it('28. Lỗi 500 "Internal Server Error" khi mở /orders và /orders/[id] hiển thị câu tiếng Việt; lỗi 401 giữ nguyên ?expired=true không bị ghi đè', async () => {
+    // 1. /orders lỗi 500 -> không lộ chữ Internal Server Error
+    vi.mocked(ordersService.getMyOrdersApi).mockRejectedValueOnce(
+      new ordersService.OrderApiError(500, 'Internal Server Error')
+    );
+    const list500 = renderOrdersListPage();
+    const listErr = await screen.findByTestId('orders-history-error');
+    expect(listErr).toHaveTextContent('Máy chủ đang gặp sự cố tạm thời. Vui lòng thử lại.');
+    expect(screen.queryByText(/Internal Server Error/i)).not.toBeInTheDocument();
+    list500.unmount();
+
+    // 2. /orders/[id] lỗi 500 -> không lộ chữ Internal Server Error
+    mockParams = { id: MOCK_SEED_ORDERS[0].id };
+    vi.mocked(ordersService.getOrderByIdApi).mockRejectedValueOnce(
+      new ordersService.OrderApiError(500, 'Internal Server Error')
+    );
+    const detail500 = renderOrderDetailPage();
+    const detailErr = await screen.findByTestId('order-detail-error');
+    expect(detailErr).toHaveTextContent('Máy chủ đang gặp sự cố tạm thời. Vui lòng thử lại.');
+    expect(screen.queryByText(/Internal Server Error/i)).not.toBeInTheDocument();
+    detail500.unmount();
+
+    // 3. /orders gặp 401 lúc mới mở trang -> chuyển về /login?redirect=%2Forders&expired=true, không bị useRequireAuth ghi đè
+    vi.clearAllMocks();
+    window.history.pushState({}, '', '/orders');
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    vi.mocked(ordersService.getMyOrdersApi).mockRejectedValueOnce(
+      new ordersService.OrderApiError(401, 'Phiên đăng nhập đã hết hạn')
+    );
+    renderOrdersListPage();
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(
+        `/login?redirect=${encodeURIComponent('/orders')}&expired=true`
+      );
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe('Dòng 33 - Nút Đặt lại trên trang lịch sử đơn (/orders)', () => {
+  const cloneOrder = (base: OrderResponse, overrides: Partial<OrderResponse> = {}): OrderResponse => ({
+    ...base,
+    items: (base.items ?? []).map((item) => ({
+      ...item,
+      toppings: item.toppings?.map((t) => ({ ...t })) ?? [],
+    })),
+    payments: base.payments?.map((p) => ({ ...p })) ?? [],
+    ...overrides,
+  });
+
+  const renderOrdersWithCart = () =>
+    render(
+      <CartProvider>
+        <AuthProvider>
+          <OrdersHistoryPage />
+        </AuthProvider>
+      </CartProvider>
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(ordersService.getOrderByIdApi).mockReset();
+    vi.mocked(ordersService.getMyOrdersApi).mockReset();
+    vi.mocked(apiService.getProducts).mockReset();
+    vi.mocked(apiService.getProductById).mockReset();
+    localStorage.clear();
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    window.history.pushState({}, '', '/orders');
+    vi.mocked(navigation.useRouter).mockReturnValue({
+      push: mockPush,
+      replace: mockReplace,
+      back: vi.fn(),
+      forward: vi.fn(),
+      refresh: vi.fn(),
+      prefetch: vi.fn(),
+    } as unknown as ReturnType<typeof navigation.useRouter>);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    cleanup();
+  });
+
+  it('29. Thêm đủ món vào giỏ đúng size/đường/đá/topping/số lượng/ghi chú với giá menu hiện tại (không dùng unitPrice cũ), chỉ gọi GET /products/:id cho món có topping', async () => {
+    const user = userEvent.setup();
+    const orderWithDrinkAndCake = cloneOrder(MOCK_SEED_ORDERS[0]); // #1001: Trà sữa (có topping) + Bánh Croissant (không topping)
+
+    const updatedMenuProducts: apiService.Product[] = MOCK_PRODUCTS.map((p) => {
+      if (p.id === '11111111-0000-0000-0000-000000000007') {
+        return { ...p, basePrice: 40000, stock: 5 };
+      }
+      if (p.id === '11111111-0000-0000-0000-000000000010') {
+        return { ...p, basePrice: 35000, stock: 3 };
+      }
+      return p;
+    });
+
+    const updatedMilkTeaDetail: apiService.ProductDetail = {
+      id: '11111111-0000-0000-0000-000000000007',
+      name: 'Trà sữa truyền thống',
+      category: 'MILK_TEA',
+      basePrice: 40000,
+      imageUrl: 'https://images.unsplash.com/photo-1558857563-b371033873b8?w=500',
+      stock: 5,
+      sizes: MOCK_SIZES,
+      sugarLevels: MOCK_SUGAR_LEVELS,
+      iceLevels: MOCK_ICE_LEVELS,
+      toppings: MOCK_TOPPINGS.map((t) =>
+        t.id === '22222222-0000-0000-0000-000000000001' ? { ...t, price: 6000 } : t
+      ),
+    };
+
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([orderWithDrinkAndCake]);
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(orderWithDrinkAndCake);
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(updatedMenuProducts);
+    vi.mocked(apiService.getProductById).mockResolvedValueOnce(updatedMilkTeaDetail);
+
+    renderOrdersWithCart();
+
+    const card = await screen.findByTestId('order-card-1001');
+    const reorderBtn = within(card).getByRole('button', { name: 'Đặt lại' });
+    await user.click(reorderBtn);
+
+    const successBox = await screen.findByTestId('orders-action-success');
+    expect(successBox).toHaveTextContent('Đã thêm 3 món vào giỏ');
+    expect(within(successBox).getByRole('link', { name: 'Xem giỏ hàng' })).toHaveAttribute(
+      'href',
+      '/cart'
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    expect(ordersService.getOrderByIdApi).toHaveBeenCalledWith(orderWithDrinkAndCake.id);
+    expect(apiService.getProducts).toHaveBeenCalledTimes(1);
+    expect(apiService.getProductById).toHaveBeenCalledTimes(1);
+    expect(apiService.getProductById).toHaveBeenCalledWith(
+      '11111111-0000-0000-0000-000000000007'
+    );
+
+    const savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+    expect(savedCart).toHaveLength(2);
+
+    // Món 1: Trà sữa truyền thống -> giá hiện tại = 40.000 + 6.000 (size M) + 6.000 (trân châu) + 7.000 (pudding) = 59.000 (không phải 53.000 cũ)
+    expect(savedCart[0]).toMatchObject({
+      productId: '11111111-0000-0000-0000-000000000007',
+      name: 'Trà sữa truyền thống',
+      size: 'M',
+      sugarLevel: 'P70',
+      iceLevel: 'NORMAL',
+      quantity: 2,
+      note: 'Ít ngọt vừa phải',
+      unitPrice: 59000,
+    });
+    expect(savedCart[0].toppings).toEqual([
+      { id: '22222222-0000-0000-0000-000000000001', name: 'Trân châu đen', price: 6000 },
+      { id: '22222222-0000-0000-0000-000000000003', name: 'Pudding', price: 7000 },
+    ]);
+
+    // Món 2: Bánh Croissant -> giữ ghi chú/số lượng, giá hiện tại 35.000 (không phải 30.000 cũ)
+    expect(savedCart[1]).toMatchObject({
+      productId: '11111111-0000-0000-0000-000000000010',
+      name: 'Bánh Croissant',
+      toppings: [],
+      quantity: 1,
+      note: 'Hâm nóng bánh giúp mình',
+      unitPrice: 35000,
+    });
+    expect(savedCart[1].size).toBeUndefined();
+    expect(savedCart[1].sugarLevel).toBeUndefined();
+    expect(savedCart[1].iceLevel).toBeUndefined();
+  });
+
+  it('30. Món giống hệt đã có trong giỏ được gộp cộng dồn và kẹp tối đa 10; đơn lặp cùng productId có topping chỉ gọi GET /products/:id 1 lần', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: 'existing-cf-1',
+          productId: '11111111-0000-0000-0000-000000000001',
+          name: 'Cà phê sữa đá',
+          imageUrl: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=500',
+          size: 'S',
+          sugarLevel: 'P100',
+          iceLevel: 'NORMAL',
+          toppings: [],
+          note: '',
+          unitPrice: 29000,
+          quantity: 9,
+        },
+      ])
+    );
+
+    const multiLineOrder = cloneOrder(MOCK_SEED_ORDERS[1], {
+      id: 'order-merge-and-dedupe',
+      orderNumber: 3001,
+      items: [
+        {
+          id: 'line-cf',
+          productId: '11111111-0000-0000-0000-000000000001',
+          productName: 'Cà phê sữa đá',
+          size: 'S',
+          sugarLevel: 'P100',
+          iceLevel: 'NORMAL',
+          quantity: 2,
+          unitPrice: 29000,
+          lineTotal: 58000,
+          note: null,
+          toppings: [],
+        },
+        {
+          id: 'line-ts-1',
+          productId: '11111111-0000-0000-0000-000000000007',
+          productName: 'Trà sữa truyền thống',
+          size: 'S',
+          sugarLevel: 'P50',
+          iceLevel: 'LOW',
+          quantity: 1,
+          unitPrice: 40000,
+          lineTotal: 40000,
+          note: null,
+          toppings: [{ id: '22222222-0000-0000-0000-000000000001', name: 'Trân châu đen', price: 5000 }],
+        },
+        {
+          id: 'line-ts-2',
+          productId: '11111111-0000-0000-0000-000000000007',
+          productName: 'Trà sữa truyền thống',
+          size: 'L',
+          sugarLevel: 'P70',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 50000,
+          lineTotal: 50000,
+          note: null,
+          toppings: [{ id: '22222222-0000-0000-0000-000000000002', name: 'Thạch dừa', price: 5000 }],
+        },
+      ],
+    });
+
+    const milkTeaDetail: apiService.ProductDetail = {
+      id: '11111111-0000-0000-0000-000000000007',
+      name: 'Trà sữa truyền thống',
+      category: 'MILK_TEA',
+      basePrice: 35000,
+      imageUrl: 'https://images.unsplash.com/photo-1558857563-b371033873b8?w=500',
+      stock: 5,
+      sizes: MOCK_SIZES,
+      sugarLevels: MOCK_SUGAR_LEVELS,
+      iceLevels: MOCK_ICE_LEVELS,
+      toppings: MOCK_TOPPINGS,
+    };
+
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([multiLineOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(multiLineOrder);
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(MOCK_PRODUCTS);
+    vi.mocked(apiService.getProductById).mockResolvedValueOnce(milkTeaDetail);
+
+    renderOrdersWithCart();
+    await user.click(await screen.findByRole('button', { name: 'Đặt lại' }));
+
+    await screen.findByTestId('orders-action-success');
+    expect(apiService.getProductById).toHaveBeenCalledTimes(1);
+
+    const savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+    expect(savedCart).toHaveLength(3);
+    expect(savedCart[0].id).toBe('existing-cf-1');
+    expect(savedCart[0].quantity).toBe(10); // 9 + 2 kẹp về tối đa 10
+  });
+
+  it('31. Bỏ qua món đang tạm hết (stock <= 0) hoặc đã bị ẩn (vắng trong GET /products), báo rõ tên món và không lộ số tồn kho', async () => {
+    const user = userEvent.setup();
+    const partialOrder = cloneOrder(MOCK_SEED_ORDERS[1], {
+      id: 'order-partial-skip',
+      orderNumber: 3002,
+      items: [
+        {
+          id: 'item-ok',
+          productId: '11111111-0000-0000-0000-000000000001',
+          productName: 'Cà phê sữa đá',
+          size: 'M',
+          sugarLevel: 'P70',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 35000,
+          lineTotal: 35000,
+          note: null,
+          toppings: [],
+        },
+        {
+          id: 'item-oos',
+          productId: '11111111-0000-0000-0000-000000000003',
+          productName: 'Bạc xỉu',
+          size: 'S',
+          sugarLevel: 'P100',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 32000,
+          lineTotal: 32000,
+          note: null,
+          toppings: [],
+        },
+        {
+          id: 'item-hidden',
+          productId: '11111111-0000-0000-0000-000000000012',
+          productName: 'Hồng trà kem cheese',
+          size: 'L',
+          sugarLevel: 'P50',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 55000,
+          lineTotal: 55000,
+          note: null,
+          toppings: [{ id: '22222222-0000-0000-0000-000000000001', name: 'Trân châu đen', price: 5000 }],
+        },
+      ],
+    });
+
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([partialOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(partialOrder);
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(
+      MOCK_PRODUCTS.map((p) =>
+        p.id === '11111111-0000-0000-0000-000000000001' ? { ...p, stock: 42 } : p
+      )
+    );
+
+    renderOrdersWithCart();
+    await user.click(await screen.findByRole('button', { name: 'Đặt lại' }));
+
+    const successBox = await screen.findByTestId('orders-action-success');
+    expect(successBox).toHaveTextContent('Đã thêm 1 món vào giỏ');
+    expect(successBox).toHaveTextContent('Không thêm được: Bạc xỉu, vì đang tạm hết.');
+    expect(successBox).toHaveTextContent('Không thêm được: Hồng trà kem cheese, vì đã ẩn.');
+    expect(successBox).not.toHaveTextContent('42');
+    expect(within(successBox).getByRole('link', { name: 'Xem giỏ hàng' })).toHaveAttribute(
+      'href',
+      '/cart'
+    );
+    expect(apiService.getProductById).not.toHaveBeenCalled();
+
+    const savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+    expect(savedCart).toHaveLength(1);
+    expect(savedCart[0].productId).toBe('11111111-0000-0000-0000-000000000001');
+  });
+
+  it('32. Khi TẤT CẢ món đều tạm hết hoặc đã ẩn thì không sửa giỏ hàng, báo lỗi rõ tên món và không hiện link Xem giỏ hàng', async () => {
+    const user = userEvent.setup();
+    const initialCart = [
+      {
+        id: 'keep-cart-item',
+        productId: '11111111-0000-0000-0000-000000000001',
+        name: 'Cà phê sữa đá',
+        imageUrl: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=500',
+        size: 'S',
+        sugarLevel: 'P100',
+        iceLevel: 'NORMAL',
+        toppings: [],
+        note: '',
+        unitPrice: 29000,
+        quantity: 1,
+      },
+    ];
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(initialCart));
+
+    const allSkippedOrder = cloneOrder(MOCK_SEED_ORDERS[1], {
+      id: 'order-all-skipped',
+      orderNumber: 3003,
+      items: [
+        {
+          id: 'item-oos-only',
+          productId: '11111111-0000-0000-0000-000000000003',
+          productName: 'Bạc xỉu',
+          size: 'S',
+          sugarLevel: 'P100',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 32000,
+          lineTotal: 32000,
+          note: null,
+          toppings: [],
+        },
+        {
+          id: 'item-hidden-only',
+          productId: '11111111-0000-0000-0000-000000000012',
+          productName: 'Hồng trà kem cheese',
+          size: 'M',
+          sugarLevel: 'P70',
+          iceLevel: 'NORMAL',
+          quantity: 1,
+          unitPrice: 51000,
+          lineTotal: 51000,
+          note: null,
+          toppings: [],
+        },
+      ],
+    });
+
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([allSkippedOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(allSkippedOrder);
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(MOCK_PRODUCTS);
+
+    renderOrdersWithCart();
+    await user.click(await screen.findByRole('button', { name: 'Đặt lại' }));
+
+    const errorBox = await screen.findByTestId('orders-action-error');
+    expect(errorBox).toHaveTextContent('Không thể thêm món nào vào giỏ.');
+    expect(errorBox).toHaveTextContent('Không thêm được: Bạc xỉu, vì đang tạm hết.');
+    expect(errorBox).toHaveTextContent('Không thêm được: Hồng trà kem cheese, vì đã ẩn.');
+    expect(within(errorBox).queryByRole('link', { name: 'Xem giỏ hàng' })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]')).toEqual(initialCart);
+  });
+
+  it('33. Trạng thái đang tải chống bấm đúp, lỗi API báo tiếng Việt, lỗi 401 chuyển đăng nhập và hỗ trợ chế độ dữ liệu giả NEXT_PUBLIC_USE_MOCK=true', async () => {
+    const user = userEvent.setup();
+    const pendingOrder = cloneOrder(MOCK_SEED_ORDERS[1]); // #1002 Cà phê sữa đá
+
+    // 33a. Chống bấm đúp khi đang tải
+    let resolveDetail!: (value: OrderResponse) => void;
+    const deferredDetail = new Promise<OrderResponse>((resolve) => {
+      resolveDetail = resolve;
+    });
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([pendingOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockReturnValueOnce(deferredDetail);
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(MOCK_PRODUCTS);
+
+    const viewLoading = renderOrdersWithCart();
+    const reorderBtn = await screen.findByRole('button', { name: 'Đặt lại' });
+    await user.click(reorderBtn);
+
+    const loadingBtn = screen.getByRole('button', { name: 'Đang thêm...' });
+    expect(loadingBtn).toBeDisabled();
+    await user.click(loadingBtn);
+    expect(ordersService.getOrderByIdApi).toHaveBeenCalledTimes(1);
+
+    resolveDetail(pendingOrder);
+    await screen.findByTestId('orders-action-success');
+    viewLoading.unmount();
+
+    // 33b. Lỗi mạng/API khi lấy dữ liệu -> báo tiếng Việt và không đổi giỏ
+    localStorage.clear();
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([pendingOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(MOCK_PRODUCTS);
+
+    const viewErr = renderOrdersWithCart();
+    await user.click(await screen.findByRole('button', { name: 'Đặt lại' }));
+    const errAlert = await screen.findByTestId('orders-action-error');
+    expect(errAlert).toHaveTextContent(
+      'Không thể kết nối đến máy chủ. Vui lòng kiểm tra đường truyền và thử lại.'
+    );
+    expect(localStorage.getItem(CART_STORAGE_KEY)).toBeNull();
+    viewErr.unmount();
+
+    // 33c. Lỗi 401 khi gọi GET /orders/:id -> xóa phiên và chuyển về đăng nhập
+    vi.clearAllMocks();
+    window.history.pushState({}, '', '/orders');
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    vi.mocked(ordersService.getMyOrdersApi).mockResolvedValueOnce([pendingOrder]);
+    vi.mocked(ordersService.getOrderByIdApi).mockRejectedValueOnce(
+      new ordersService.OrderApiError(401, 'Phiên đăng nhập đã hết hạn')
+    );
+    vi.mocked(apiService.getProducts).mockResolvedValueOnce(MOCK_PRODUCTS);
+
+    const view401 = renderOrdersWithCart();
+    await user.click(await screen.findByRole('button', { name: 'Đặt lại' }));
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(
+        `/login?redirect=${encodeURIComponent('/orders')}&expired=true`
+      );
+    });
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
+    view401.unmount();
+
+    // 33d. Chế độ NEXT_PUBLIC_USE_MOCK=true chạy qua hàm mock thật
+    vi.stubEnv('NEXT_PUBLIC_USE_MOCK', 'true');
+    localStorage.clear();
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    const actualOrders = await vi.importActual<typeof import('../services/orders')>(
+      '../services/orders'
+    );
+    const actualApi = await vi.importActual<typeof import('../services/api')>('../services/api');
+    vi.mocked(ordersService.getMyOrdersApi).mockImplementationOnce(() =>
+      actualOrders.getMyOrdersApi()
+    );
+    vi.mocked(ordersService.getOrderByIdApi).mockImplementationOnce((id) =>
+      actualOrders.getOrderByIdApi(id)
+    );
+    vi.mocked(apiService.getProducts).mockImplementationOnce(() => actualApi.getProducts());
+    vi.mocked(apiService.getProductById).mockImplementationOnce((id) =>
+      actualApi.getProductById(id)
+    );
+
+    renderOrdersWithCart();
+    const card1002 = await screen.findByTestId('order-card-1002');
+    await user.click(within(card1002).getByRole('button', { name: 'Đặt lại' }));
+    expect(await screen.findByTestId('orders-action-success')).toHaveTextContent(
+      'Đã thêm 1 món vào giỏ'
+    );
+    const mockCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+    expect(mockCart).toHaveLength(1);
+    expect(mockCart[0].productId).toBe('11111111-0000-0000-0000-000000000001');
   });
 });
 

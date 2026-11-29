@@ -11,7 +11,7 @@
 
 ## 1. Mục tiêu và các yếu tố chi phối kiến trúc
 
-Kiến trúc được chọn để thỏa mãn luồng nghiệp vụ tối thiểu: **Xem menu → Chọn tùy chọn → Giỏ hàng → Đặt đơn → Thanh toán → Theo dõi đơn**.
+Kiến trúc được chọn để thỏa mãn luồng nghiệp vụ: **Xem menu → Chọn tùy chọn → Giỏ hàng → (áp dụng khuyến mãi/dùng điểm) → Đặt đơn → Thanh toán → tra cứu đơn**.
 
 | Yếu tố chi phối | Ảnh hưởng đến kiến trúc |
 |---|---|
@@ -32,15 +32,15 @@ flowchart LR
     KH["Khách hàng<br/>(người dùng chính)"]
     BL["BrewLite<br/>Hệ thống đặt và thanh toán đồ uống"]
     PAY["Dịch vụ thanh toán<br/>(mô phỏng Ví/Thẻ)"]
-    BAR["Nhân viên quầy / Quản lý<br/>(ngoài phạm vi MVP)"]
+    BAR["Nhân viên quầy / Admin<br/>(Barista và Quản trị viên)"]
 
-    KH -->|"Xem menu, đặt đơn, thanh toán, theo dõi đơn"| BL
+    KH -->|"Xem menu, đặt đơn, khuyến mãi, tích điểm, thanh toán và tra cứu đơn"| BL
     BL -->|"Yêu cầu thanh toán mô phỏng"| PAY
-    BAR -.->|"Cập nhật trạng thái đơn (mở rộng tương lai)"| BL
+    BAR -->|"Cập nhật trạng thái đơn, sản phẩm, khuyến mãi và nhân viên"| BL
 ```
 
 - Dịch vụ thanh toán là **mô phỏng**, nằm sau một interface (`PaymentGateway`) để có thể thay bằng cổng thật (Momo/VNPay/ZaloPay) mà không làm thay đổi logic nghiệp vụ.
-- Giao diện nhân viên quầy và quản lý nằm ngoài MVP hiện tại; các trạng thái `PREPARING`, `READY`, `COMPLETED` vẫn được mô hình hóa trong state machine để mở rộng sau này.
+- Nhân viên quầy và Admin có giao diện vận hành trong MVP: cập nhật trạng thái đơn, quản lý sản phẩm/khuyến mãi và tài khoản nhân viên.
 
 ---
 
@@ -72,7 +72,7 @@ flowchart LR
 | Container / Dịch vụ | Công nghệ | Trách nhiệm | Mã nguồn / Quản lý |
 |---|---|---|---|
 | `brewlite-web` | Next.js 16, React 19, TypeScript, Tailwind CSS v4 | Giao diện desktop-first, giỏ hàng localStorage, gọi REST API trực tiếp | `apps/web` |
-| `brewlite-api` | NestJS 11, TypeScript, class-validator, Passport JWT, Prisma | Nghiệp vụ: sản phẩm, xác thực, đơn hàng, thanh toán mô phỏng, health check | `apps/api` |
+| `brewlite-api` | NestJS 11, TypeScript, class-validator, Passport JWT, Prisma | Sản phẩm, xác thực, đơn hàng, thanh toán mô phỏng, khuyến mãi, tích điểm, nhân viên và health check | `apps/api` |
 | `brewlite-db` | Render Managed PostgreSQL 16 | Lưu trữ dữ liệu an toàn, bền vững; mạng nội bộ bảo vệ dữ liệu | `apps/api/prisma` |
 | `GHCR` | GitHub Container Registry (`ghcr.io`) | Lưu trữ Docker image được gắn nhãn commit SHA phục vụ truy vết | `.github/workflows/cd.yml` |
 
@@ -90,7 +90,9 @@ flowchart LR
 - **Quản lý trạng thái:**
   - Dữ liệu giỏ hàng được lưu trữ bền vững tại `localStorage` của trình duyệt thông qua React Context (`CartContext`). Giỏ hàng chỉ được gửi lên máy chủ khi khách hàng bấm Đặt đơn.
   - Không sử dụng các thư viện quản lý state nặng như Zustand hoặc React Query.
-- **Trang theo dõi đơn hàng:** Trang theo dõi đơn hàng (`/orders/:id`) chỉ tải dữ liệu một lần khi người dùng mở trang hoặc khi bấm nút "Tải lại", tuyệt đối **không tự động polling mỗi 5 giây**.
+- **Khuyến mãi và điểm thành viên:** Checkout cho phép áp dụng một mã hợp lệ và chọn dùng điểm; dữ liệu khuyến mãi/điểm được server xác thực và tính lại. Trang `/account` hiển thị điểm hiện có và lịch sử giao dịch; giao diện Admin tại `/staff/promotions` quản lý mã.
+- **Trang theo dõi đơn hàng:** Trang (`/orders/:id`) tải trạng thái khi mở trang; người dùng chủ động bấm "Tải lại" để lấy dữ liệu mới. Không có cập nhật đẩy thời gian thực hoặc polling tự động.
+- **Khuyến mãi và tích điểm:** Checkout kiểm tra mã giảm giá và gửi mã cùng lựa chọn sử dụng điểm khi tạo đơn. Khách xem số dư/lịch sử tại `/account`; Admin quản lý mã tại `/staff/promotions`.
 - **Xác thực:** Lưu trữ mã `accessToken` (thời hạn 24 giờ) phía Client và gắn vào HTTP Header `Authorization: Bearer <accessToken>`. Khi gặp mã lỗi 401 Unauthorized, giao diện tự động điều hướng về màn hình đăng nhập.
 - **Thanh toán:** Client sinh `Idempotency-Key` (chuỗi ngẫu nhiên từ 8-100 ký tự) cho mỗi lần xác nhận thanh toán. Khi thanh toán thất bại (`PAYMENT_FAILED`), nút "Thử lại thanh toán" sẽ tái sử dụng cùng đơn hàng đó và gửi kèm một `Idempotency-Key` **mới**.
 - **Kiểm soát giá:** Giao diện chỉ tính toán giá tạm tính để hiển thị cho người dùng xem trước, tuyệt đối không gửi `unitPrice` hay `totalAmount` lên server.
@@ -107,11 +109,11 @@ Mỗi module tuân thủ cấu trúc phân lớp chặt chẽ: **Controller → 
 | `products` | Menu danh mục, tìm kiếm, chi tiết món, cấu hình size/topping, tồn kho | `GET /products`, `GET /products/:id` |
 | `orders` | Tạo đơn, tính tiền server, trừ kho ACID, máy trạng thái, lịch sử đơn | `POST /orders`, `GET /orders/me`, `GET /orders/:id` |
 | `payments` | Cổng thanh toán mô phỏng (`PaymentGateway`), kiểm tra Idempotency theo user | `POST /payments` |
+| `promotions` | Admin quản lý mã; khách kiểm tra hiệu lực; tính giảm giá phần trăm/cố định | `GET/POST /promotions`, `POST /promotions/validate`, `PATCH /promotions/:id` |
+| `loyalty` | Truy vấn số dư và lịch sử; hỗ trợ điểm được sử dụng/cộng/hoàn/thu hồi theo nghiệp vụ đơn | `GET /loyalty/me` |
 | `health` | Kiểm tra trạng thái sẵn sàng của dịch vụ API | `GET /health` |
 | `prisma` | Quản lý kết nối PostgreSQL và thực thi Prisma Transaction | – |
 | `common` | ValidationPipe toàn cục, Filter xử lý ngoại lệ chuẩn, Interceptor ghi log | – |
-| `promotions` | *(Phạm vi mở rộng tương lai - Chưa hiện thực trong code)* | – |
-| `loyalty` | *(Phạm vi mở rộng tương lai - Chưa hiện thực trong code)* | – |
 
 ### Các quyết định nghiệp vụ cốt lõi:
 
@@ -135,7 +137,7 @@ Mỗi module tuân thủ cấu trúc phân lớp chặt chẽ: **Controller → 
 ## 6. Dữ liệu, Migration và Seed
 
 - **Hệ quản trị CSDL:** PostgreSQL 16 quản trị qua Prisma ORM.
-- **Mô hình dữ liệu hiện thực (7 bảng):** `User`, `Product`, `Topping`, `Order`, `OrderItem`, `OrderItemTopping`, `Payment`. *(Không tạo các bảng `Size`, `Promotion`, `LoyaltyTransaction`)*.
+- **Mô hình dữ liệu hiện thực (9 bảng):** `User`, `Product`, `Topping`, `Order`, `OrderItem`, `OrderItemTopping`, `Payment`, `Promotion`, `LoyaltyTransaction`. `Size` được lưu dưới dạng enum, không phải bảng riêng.
 - **Quy trình Migration:**
    - Ở local: Chạy `npx prisma migrate dev`.
    - Ở production: Chạy `npx prisma migrate deploy` qua kết nối an toàn `RENDER_EXTERNAL_DATABASE_URL` từ CI/máy dev. Tách biệt hoàn toàn khỏi lúc khởi động container API (container chạy lệnh `node dist/main`).
@@ -147,12 +149,12 @@ Mỗi module tuân thủ cấu trúc phân lớp chặt chẽ: **Controller → 
 
 ## 7. Luồng xử lý chính (End-to-End Checkout)
 
-Luồng nghiệp vụ hoàn chỉnh từ giỏ hàng đến xác nhận đơn hàng:
-1. Client gửi `POST /orders` kèm token JWT $\to$ API xác thực, kiểm tra dữ liệu đầu vào, mở Transaction kiểm tra tồn kho cộng gộp và trừ kho $\to$ Trả về đơn hàng mới ở trạng thái `PENDING` với mã `orderNumber` tăng dần.
+Luồng nghiệp vụ từ giỏ hàng đến xác nhận đơn hàng:
+1. Checkout có thể kiểm tra mã bằng `POST /promotions/validate`; client gửi `POST /orders` kèm mã khuyến mãi, lựa chọn dùng điểm và JWT $\to$ API xác thực mã, tính giá/điểm phía server, kiểm tra tồn kho cộng gộp và tạo đơn `PENDING` trong transaction.
 2. Client gửi `POST /payments` kèm header `Idempotency-Key` $\to$ API kiểm tra tính duy nhất của key theo người dùng $\to$ Gọi cổng thanh toán mô phỏng $\to$ 
    - Nếu tài khoản kết thúc `0000`: Đơn hàng chuyển sang `PAYMENT_FAILED`, lưu payment `FAILED`. Khách hàng có thể bấm "Thử lại thanh toán" với `Idempotency-Key` mới.
    - Nếu tài khoản hợp lệ: Đơn hàng chuyển sang `PAID`, lưu payment `SUCCESS`.
-3. Client truy vấn chi tiết đơn `GET /orders/:id` để hiển thị màn hình xác nhận đơn và theo dõi trạng thái đơn hàng.
+3. Client truy vấn `GET /orders/:id` khi mở trang để hiển thị đơn; người dùng tự bấm "Tải lại" để truy vấn trạng thái mới. Khi thanh toán thành công, server cộng điểm và ghi giao dịch; khi hủy đơn, server hoàn điểm đã dùng và thu hồi điểm đã nhận theo số dư hiện có.
 
 ---
 

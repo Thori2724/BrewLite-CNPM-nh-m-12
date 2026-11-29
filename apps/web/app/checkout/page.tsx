@@ -4,10 +4,13 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '../../context/useRequireAuth';
+import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { AUTH_ERROR_MESSAGES } from '../../services/auth-contract';
 import {
   ReceiveType,
   OrderResponse,
+  PaymentMethod,
   RECEIVE_TYPE_LABELS,
   OutOfStockDetail,
   ORDER_ERROR_MESSAGES,
@@ -19,6 +22,7 @@ import {
   SugarLevel,
   IceLevel,
   SizeId,
+  notifyProductsInvalidated,
 } from '../../services/api';
 import {
   createOrderApi,
@@ -26,24 +30,43 @@ import {
   OrderApiError,
 } from '../../services/orders';
 import {
+  PROMOTION_ERROR_MESSAGES,
+  validatePromotionApi,
+  ValidatePromotionResponse,
+} from '../../services/promotions';
+import { getMyLoyaltyApi } from '../../services/loyalty';
+import {
+  clearAuthSession,
+  isAccountLockedError,
+  loadAuthSession,
+  notifyAccountLocked,
+} from '../../utils/auth';
+import {
   buildCreateOrderPayload,
+  calculateUsablePoints,
   clearPendingOrder,
+  formatOutOfStockDetailMessage,
   generateIdempotencyKey,
   loadPendingOrder,
   PendingOrderRecord,
+  POINT_VALUE_VND,
+  resolveCreateOrder409Error,
   savePendingOrder,
 } from '../../utils/checkout';
 import {
+  classifyApiError,
   formatVnd,
   validateNote,
   validateOrderCart,
 } from '../../utils/validation';
 import { getLineTotal } from '../../utils/cart';
 import QrPaymentScreen from '../components/QrPaymentScreen';
+import PaymentMethodSelector from '../components/PaymentMethodSelector';
 import {
+  DEFAULT_PAYMENT_METHOD,
+  DEFAULT_QR_BANK,
   DEFAULT_QR_WALLET,
-  QR_PAYMENT_METHOD,
-  QR_WALLET_OPTIONS,
+  QrBankProvider,
   QrWalletProvider,
 } from '../../constants/payment';
 
@@ -57,6 +80,7 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const queryOrderId = (searchParams?.get('orderId') || '').trim();
   const { isChecking, isReady } = useRequireAuth();
+  const { logout } = useAuth();
   const { items, totalAmount, clearAll, isHydrated } = useCart();
 
   // Trạng thái các bước trên trang
@@ -82,9 +106,25 @@ function CheckoutContent() {
   );
   const [note, setNote] = useState<string>('');
 
-  // Ví hiển thị trên màn QR (chỉ dùng cho giao diện QR, không gửi lên server)
+  // Cách thanh toán hiển thị trên màn QR (WALLET: ZaloPay/MoMo, CARD: Chuyển khoản ngân hàng; tên ví/ngân hàng không gửi lên server)
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>(DEFAULT_PAYMENT_METHOD);
   const [selectedWallet, setSelectedWallet] = useState<QrWalletProvider>(DEFAULT_QR_WALLET);
+  const [selectedBank, setSelectedBank] = useState<QrBankProvider>(DEFAULT_QR_BANK);
   const [qrAutoStart, setQrAutoStart] = useState<boolean>(false);
+
+  // Trạng thái mã giảm giá (chỉ dùng ở Bước 1 khi đặt đơn mới từ giỏ hàng; tối đa 1 mã/đơn)
+  const [promoCodeInput, setPromoCodeInput] = useState<string>('');
+  const [appliedPromotion, setAppliedPromotion] = useState<ValidatePromotionResponse | null>(null);
+  const [appliedPromoSubtotal, setAppliedPromoSubtotal] = useState<number | null>(null);
+  const [isValidatingPromo, setIsValidatingPromo] = useState<boolean>(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoNotice, setPromoNotice] = useState<string | null>(null);
+
+  // Trạng thái điểm thưởng (Dòng 19: lấy số dư từ GET /loyalty/me ở Bước 1)
+  const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
+  const [isLoadingLoyalty, setIsLoadingLoyalty] = useState<boolean>(false);
+  const [loyaltyError, setLoyaltyError] = useState<string | null>(null);
+  const [usePoints, setUsePoints] = useState<boolean>(false);
 
   // Trạng thái đặt đơn hàng
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
@@ -95,6 +135,48 @@ function CheckoutContent() {
   const [isCreateOrderNotFoundError, setIsCreateOrderNotFoundError] = useState<boolean>(false);
   const [showHistoryLinkInOrderError, setShowHistoryLinkInOrderError] = useState<boolean>(false);
   const [noteError, setNoteError] = useState<string | null>(null);
+
+  const cartSubtotal = Math.max(0, Math.floor(totalAmount));
+  const cartSubtotalRef = React.useRef<number>(cartSubtotal);
+  const isValidatingPromoRef = React.useRef<boolean>(false);
+
+  const previewDiscount = appliedPromotion
+    ? Math.max(0, Math.floor(appliedPromotion.discountAmount))
+    : 0;
+  const availableLoyaltyPoints = loyaltyPoints ?? 0;
+  const usablePoints =
+    loyaltyPoints !== null && !loyaltyError
+      ? calculateUsablePoints(availableLoyaltyPoints, cartSubtotal, previewDiscount)
+      : 0;
+  const pointsDiscountAmount = usablePoints * POINT_VALUE_VND;
+  const effectiveUsePoints =
+    usePoints && usablePoints > 0 && !loyaltyError && !isLoadingLoyalty;
+  const previewPointsDiscount = effectiveUsePoints ? pointsDiscountAmount : 0;
+  const previewTotal = Math.max(
+    1000,
+    Math.floor(cartSubtotal - previewDiscount - previewPointsDiscount)
+  );
+
+  useEffect(() => {
+    cartSubtotalRef.current = cartSubtotal;
+  }, [cartSubtotal]);
+
+  // Tự động gỡ mã nếu tạm tính của giỏ thay đổi sau khi đã áp mã
+  useEffect(() => {
+    if (
+      step === 'order' &&
+      appliedPromotion &&
+      appliedPromoSubtotal !== null &&
+      appliedPromoSubtotal !== cartSubtotal
+    ) {
+      queueMicrotask(() => {
+        setAppliedPromotion(null);
+        setAppliedPromoSubtotal(null);
+        setPromoError(null);
+        setPromoNotice('Giỏ hàng đã thay đổi, vui lòng áp dụng lại mã');
+      });
+    }
+  }, [step, appliedPromotion, appliedPromoSubtotal, cartSubtotal]);
 
   const cartSignature = React.useMemo(
     () =>
@@ -142,6 +224,79 @@ function CheckoutContent() {
     sessionCreatedOrderIdRef.current = sessionCreatedOrderId;
     stepRef.current = step;
   });
+
+  const shouldFetchLoyalty =
+    isReady && isHydrated && step === 'order' && !queryOrderId && items.length > 0;
+
+  // Tải số dư điểm thưởng ở Bước 1 đặt đơn (GET /loyalty/me)
+  useEffect(() => {
+    if (!shouldFetchLoyalty) {
+      return;
+    }
+
+    let isMounted = true;
+    let settled = false;
+    queueMicrotask(() => {
+      if (!isMounted || settled) return;
+      setIsLoadingLoyalty(true);
+      setLoyaltyError(null);
+    });
+
+    getMyLoyaltyApi()
+      .then((res) => {
+        settled = true;
+        if (!isMounted) return;
+        const safePoints =
+          typeof res?.loyaltyPoints === 'number' && Number.isFinite(res.loyaltyPoints)
+            ? Math.max(0, Math.floor(res.loyaltyPoints))
+            : 0;
+        setLoyaltyPoints(safePoints);
+        setLoyaltyError(null);
+        setIsLoadingLoyalty(false);
+      })
+      .catch((err: unknown) => {
+        settled = true;
+        if (!isMounted) return;
+        setIsLoadingLoyalty(false);
+        setLoyaltyPoints(null);
+        setUsePoints(false);
+
+        const statusCode =
+          err && typeof err === 'object' && 'statusCode' in err
+            ? Number((err as { statusCode?: unknown }).statusCode)
+            : 0;
+
+        if (statusCode === 401) {
+          clearAuthSession();
+          routerRef.current.push(`/login?redirect=${encodeURIComponent('/checkout')}&expired=true`);
+          return;
+        }
+
+        if (isAccountLockedError(err)) {
+          if (loadAuthSession() !== null) {
+            notifyAccountLocked(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+          }
+          logout();
+          setLoyaltyError(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+          return;
+        }
+
+        setLoyaltyError('Không thể tải số dư điểm thưởng. Bạn vẫn có thể đặt đơn bình thường.');
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [shouldFetchLoyalty, logout]);
+
+  // Tự tắt công tắc Dùng điểm khi X về 0 (do áp/gỡ mã hoặc đổi giỏ)
+  useEffect(() => {
+    if (usePoints && usablePoints === 0) {
+      queueMicrotask(() => {
+        setUsePoints(false);
+      });
+    }
+  }, [usePoints, usablePoints]);
 
   // Kiểm tra đơn chờ khi mount / khi queryOrderId đổi / khi Activity của Next.js 16 hiện lại trang
   useEffect(() => {
@@ -233,7 +388,7 @@ function CheckoutContent() {
             totalAmount: order.totalAmount,
             receiveType: order.receiveType,
             idempotencyKey: effectiveKey,
-            method: matchedStored?.method || QR_PAYMENT_METHOD,
+            method: matchedStored?.method || DEFAULT_PAYMENT_METHOD,
             createdAt: order.createdAt,
             itemCount: order.items?.length || matchedStored?.itemCount || 1,
             ...(matchedStored?.createdFromCart ? { createdFromCart: true } : {}),
@@ -308,6 +463,111 @@ function CheckoutContent() {
     );
   }
 
+  // Kiểm tra và áp dụng mã giảm giá (POST /promotions/validate)
+  const handleApplyPromotion = async () => {
+    if (appliedPromotion || isValidatingPromoRef.current || isCreatingOrder) return;
+
+    const normalizedCode = promoCodeInput.trim().toUpperCase();
+    setPromoNotice(null);
+
+    if (
+      createOrderError === PROMOTION_ERROR_MESSAGES.NOT_FOUND ||
+      createOrderError === PROMOTION_ERROR_MESSAGES.INACTIVE
+    ) {
+      setCreateOrderError(null);
+    }
+
+    if (!normalizedCode) {
+      setPromoError('Vui lòng nhập mã giảm giá');
+      return;
+    }
+
+    if (normalizedCode.length > 30) {
+      setPromoError('Mã giảm giá tối đa 30 ký tự');
+      return;
+    }
+
+    if (cartSubtotal < 1000) {
+      setPromoError('Tạm tính tối thiểu 1.000đ để áp dụng mã giảm giá');
+      return;
+    }
+
+    isValidatingPromoRef.current = true;
+    setIsValidatingPromo(true);
+    setPromoError(null);
+    const requestSubtotal = cartSubtotal;
+
+    try {
+      const result = await validatePromotionApi({
+        code: normalizedCode,
+        subtotal: requestSubtotal,
+      });
+
+      if (cartSubtotalRef.current !== requestSubtotal) {
+        setAppliedPromotion(null);
+        setAppliedPromoSubtotal(null);
+        setPromoNotice('Giỏ hàng đã thay đổi, vui lòng áp dụng lại mã');
+        return;
+      }
+
+      setAppliedPromotion(result);
+      setAppliedPromoSubtotal(requestSubtotal);
+      setPromoCodeInput(result.code);
+      setPromoError(null);
+      setPromoNotice(null);
+    } catch (err: unknown) {
+      const statusCode =
+        err && typeof err === 'object' && 'statusCode' in err
+          ? Number((err as { statusCode?: unknown }).statusCode)
+          : 0;
+
+      if (statusCode === 401) {
+        clearAuthSession();
+        router.push(`/login?redirect=${encodeURIComponent('/checkout')}&expired=true`);
+        return;
+      }
+
+      if (isAccountLockedError(err)) {
+        if (loadAuthSession() !== null) {
+          notifyAccountLocked(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+        }
+        logout();
+        setPromoError(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+        return;
+      }
+
+      if (statusCode === 404) {
+        const classified = classifyApiError(err, PROMOTION_ERROR_MESSAGES.NOT_FOUND);
+        setPromoError(classified.message || PROMOTION_ERROR_MESSAGES.NOT_FOUND);
+        return;
+      }
+
+      if (statusCode === 409) {
+        const classified = classifyApiError(err, PROMOTION_ERROR_MESSAGES.INACTIVE);
+        setPromoError(classified.message || PROMOTION_ERROR_MESSAGES.INACTIVE);
+        return;
+      }
+
+      const classified = classifyApiError(
+        err,
+        'Không thể kiểm tra mã giảm giá. Vui lòng thử lại.'
+      );
+      setPromoError(classified.message);
+    } finally {
+      isValidatingPromoRef.current = false;
+      setIsValidatingPromo(false);
+    }
+  };
+
+  const handleRemovePromotion = () => {
+    if (isCreatingOrder) return;
+    setAppliedPromotion(null);
+    setAppliedPromoSubtotal(null);
+    setPromoCodeInput('');
+    setPromoError(null);
+    setPromoNotice(null);
+  };
+
   // Xử lý tạo đơn hàng POST /orders
   const submitCreateOrder = async () => {
     if (isCreatingOrder) return;
@@ -339,8 +599,13 @@ function CheckoutContent() {
     setIsCreatingOrder(true);
 
     try {
-      const payload = buildCreateOrderPayload(items, receiveType, { note });
+      const payload = buildCreateOrderPayload(items, receiveType, {
+        note,
+        ...(appliedPromotion ? { promotionCode: appliedPromotion.code } : {}),
+        usePoints: effectiveUsePoints,
+      });
       const order = await createOrderApi(payload);
+      notifyProductsInvalidated();
       const idempotencyKey = generateIdempotencyKey();
 
       const newPendingRecord: PendingOrderRecord = {
@@ -349,7 +614,7 @@ function CheckoutContent() {
         totalAmount: order.totalAmount,
         receiveType: order.receiveType,
         idempotencyKey,
-        method: QR_PAYMENT_METHOD,
+        method: selectedMethod,
         createdAt: order.createdAt,
         itemCount: items.length,
         createdFromCart: true,
@@ -363,24 +628,63 @@ function CheckoutContent() {
       setStep('payment');
       router.replace(`/checkout?orderId=${encodeURIComponent(order.id)}`);
     } catch (err: unknown) {
+      if (isAccountLockedError(err)) {
+        if (loadAuthSession() !== null) {
+          notifyAccountLocked(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+        }
+        logout();
+        setCreateOrderError(AUTH_ERROR_MESSAGES.ACCOUNT_LOCKED);
+        return;
+      }
+
       if (err instanceof OrderApiError) {
         if (err.statusCode === 401) {
           router.push(`/login?redirect=${encodeURIComponent('/checkout')}&expired=true`);
           return;
         }
         if (err.statusCode === 409) {
-          // Lỗi món tạm hết 409 (chỉ nêu tên món từ message và details[], không hiện số lượng tồn kho)
-          const details = err.details || [];
-          const outOfStockNames = details.map((d) => d.name).filter(Boolean);
+          const resolved409 = resolveCreateOrder409Error({
+            message: err.message,
+            details: err.details,
+          });
+
+          if (resolved409.kind === 'promotion_inactive') {
+            setAppliedPromotion(null);
+            setAppliedPromoSubtotal(null);
+            setPromoCodeInput('');
+            setPromoError(null);
+            setPromoNotice(null);
+            setCreateOrderError(resolved409.message);
+            return;
+          }
+
+          if (resolved409.kind === 'points_not_enough') {
+            setUsePoints(false);
+            setCreateOrderError(resolved409.message);
+            void getMyLoyaltyApi()
+              .then((res) => {
+                if (typeof res?.loyaltyPoints === 'number' && Number.isFinite(res.loyaltyPoints)) {
+                  setLoyaltyPoints(Math.max(0, Math.floor(res.loyaltyPoints)));
+                }
+              })
+              .catch(() => {});
+            return;
+          }
+
+          // Lỗi 409 thiếu/hết hàng kèm details: giữ nguyên giỏ, mã giảm giá và công tắc Dùng điểm
           setOutOfStockCartSignature(cartSignature);
-          setOutOfStockDetails(details);
-          setCreateOrderError(
-            err.message ||
-              (outOfStockNames.length > 0
-                ? `Món hiện đã tạm hết: ${outOfStockNames.join(', ')}`
-                : ORDER_ERROR_MESSAGES.OUT_OF_STOCK)
-          );
+          setOutOfStockDetails(resolved409.details);
+          setCreateOrderError(resolved409.message);
         } else if (err.statusCode === 404) {
+          if (err.message === PROMOTION_ERROR_MESSAGES.NOT_FOUND) {
+            setAppliedPromotion(null);
+            setAppliedPromoSubtotal(null);
+            setPromoCodeInput('');
+            setPromoError(null);
+            setPromoNotice(null);
+            setCreateOrderError(err.message);
+            return;
+          }
           setIsCreateOrderNotFoundError(true);
           setCreateOrderError(err.message || 'Không tìm thấy sản phẩm hoặc topping trong giỏ hàng');
         } else if (err.statusCode === 0 || err.statusCode >= 500) {
@@ -428,7 +732,7 @@ function CheckoutContent() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Tiêu đề & Nút quay lại */}
-      <div className="flex items-center justify-between border-b border-tan/60 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tan/60 pb-4">
         <Link
           href="/cart"
           className="inline-flex items-center text-xs sm:text-sm font-semibold text-noir/65 hover:text-kombu transition"
@@ -490,10 +794,15 @@ function CheckoutContent() {
                 )}
                 {visibleOutOfStockDetails.length > 0 && (
                   <div>
-                    <p className="text-xs text-noir/80 mb-1">Món hiện đã tạm hết:</p>
-                    <ul className="list-disc list-inside text-xs font-semibold text-noir space-y-0.5">
+                    <p className="text-xs text-noir/80 mb-1">Chi tiết món không đủ số lượng:</p>
+                    <ul
+                      data-testid="out-of-stock-details-list"
+                      className="list-disc list-inside text-xs font-semibold text-noir space-y-0.5"
+                    >
                       {visibleOutOfStockDetails.map((item, idx) => (
-                        <li key={item.productId || idx}>{item.name} — Tạm hết</li>
+                        <li key={item.productId || idx}>
+                          {formatOutOfStockDetailMessage(item)}
+                        </li>
                       ))}
                     </ul>
                     <div className="mt-3">
@@ -629,45 +938,25 @@ function CheckoutContent() {
               </div>
             </div>
 
-            {/* 3. Chọn ví thanh toán QR (chỉ hiển thị logo/màu trên màn QR, không gửi lên server) */}
+            {/* 3. Chọn cách thanh toán (chỉ hiển thị ví/ngân hàng trên màn QR, tên cụ thể không gửi lên server) */}
             <div className="bg-cream p-5 sm:p-6 rounded-card border border-tan/60 shadow-soft space-y-3.5">
               <div>
                 <h2 className="font-display text-base font-bold text-noir">
-                  3. Chọn ví thanh toán QR
+                  3. Chọn cách thanh toán
                 </h2>
                 <p className="mt-1 text-xs text-noir/65">
-                  Chọn ZaloPay hoặc MoMo để hiển thị mã QR tương ứng khi thanh toán.
+                  Chọn ví điện tử hoặc chuyển khoản ngân hàng để hiển thị mã QR tương ứng khi thanh toán.
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {QR_WALLET_OPTIONS.map((wallet) => {
-                  const isSelected = selectedWallet === wallet.id;
-                  return (
-                    <button
-                      key={wallet.id}
-                      type="button"
-                      onClick={() => setSelectedWallet(wallet.id)}
-                      aria-pressed={isSelected}
-                      className={`flex items-center gap-3 rounded-control border-2 p-4 text-left transition cursor-pointer ${
-                        isSelected
-                          ? wallet.cardActiveClass
-                          : 'border-tan bg-cream hover:border-moss'
-                      }`}
-                    >
-                      <span
-                        className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${wallet.badgeBgClass}`}
-                        aria-hidden="true"
-                      >
-                        {wallet.badgeText}
-                      </span>
-                      <div>
-                        <div className="text-sm font-bold text-noir">{wallet.name}</div>
-                        <div className="text-xs text-noir/65">{wallet.subtitle}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <PaymentMethodSelector
+                selectedMethod={selectedMethod}
+                selectedWallet={selectedWallet}
+                selectedBank={selectedBank}
+                onMethodChange={setSelectedMethod}
+                onWalletChange={setSelectedWallet}
+                onBankChange={setSelectedBank}
+                disabled={isCreatingOrder}
+              />
             </div>
           </div>
 
@@ -720,13 +1009,19 @@ function CheckoutContent() {
                         {matchedOutOfStock && (
                           <div className="mt-1.5 flex flex-wrap items-center gap-2">
                             <span className="inline-block px-2 py-0.5 rounded-full bg-error/20 text-error font-semibold text-[11px]">
-                              Tạm hết
+                              {typeof matchedOutOfStock.available === 'number' &&
+                              matchedOutOfStock.available > 0
+                                ? `Chỉ còn ${Math.floor(matchedOutOfStock.available)}`
+                                : 'Tạm hết'}
                             </span>
                             <Link
                               href="/cart"
                               className="text-[11px] font-semibold text-error underline hover:opacity-80"
                             >
-                              Xóa khỏi giỏ hàng
+                              {typeof matchedOutOfStock.available === 'number' &&
+                              matchedOutOfStock.available > 0
+                                ? 'Sửa giỏ hàng'
+                                : 'Xóa khỏi giỏ hàng'}
                             </Link>
                           </div>
                         )}
@@ -739,16 +1034,192 @@ function CheckoutContent() {
                 })}
               </div>
 
-              {/* Tính tổng & Tổng cộng */}
-              <div className="border-t border-tan/60 pt-3 space-y-1 text-sm">
+              {/* Mã giảm giá (chỉ ở Bước 1; mỗi đơn tối đa 1 mã, gỡ mã cũ trước khi áp mã mới) */}
+              <div className="border-t border-tan/60 pt-3.5 space-y-2.5">
+                <label htmlFor="promotionCode" className="block text-xs font-bold text-noir">
+                  Mã giảm giá
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="promotionCode"
+                    type="text"
+                    value={promoCodeInput}
+                    onChange={(e) => {
+                      setPromoCodeInput(e.target.value);
+                      if (promoError) setPromoError(null);
+                      if (promoNotice) setPromoNotice(null);
+                      if (
+                        createOrderError === PROMOTION_ERROR_MESSAGES.NOT_FOUND ||
+                        createOrderError === PROMOTION_ERROR_MESSAGES.INACTIVE
+                      ) {
+                        setCreateOrderError(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (!appliedPromotion && !isValidatingPromo && !isCreatingOrder) {
+                          void handleApplyPromotion();
+                        }
+                      }
+                    }}
+                    disabled={Boolean(appliedPromotion) || isValidatingPromo || isCreatingOrder}
+                    placeholder="Nhập mã (vd: BREW10)"
+                    className={`flex-1 min-w-0 px-3 py-2 rounded-control border text-sm uppercase outline-none transition placeholder:normal-case placeholder:text-noir/45 disabled:opacity-60 disabled:bg-tan/20 ${
+                      promoError
+                        ? 'border-error bg-error/10 text-noir focus:border-error focus:ring-2 focus:ring-error/30'
+                        : 'border-tan bg-bone text-noir focus:border-moss focus:ring-2 focus:ring-moss/30'
+                    }`}
+                    aria-invalid={Boolean(promoError)}
+                    aria-describedby={
+                      promoError
+                        ? 'promotion-code-error'
+                        : promoNotice
+                          ? 'promotion-code-notice'
+                          : undefined
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyPromotion()}
+                    disabled={Boolean(appliedPromotion) || isValidatingPromo || isCreatingOrder}
+                    className="shrink-0 px-4 py-2 rounded-control bg-kombu hover:bg-noir text-bone text-xs sm:text-sm font-semibold transition shadow-soft disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isValidatingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
+                  </button>
+                </div>
+
+                {appliedPromotion && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-moss/50 bg-moss/15 px-3 py-2 text-xs">
+                    <div className="min-w-0 break-words">
+                      <span className="font-bold text-kombu break-all">
+                        Đã áp dụng mã {appliedPromotion.code}
+                      </span>
+                      <span className="text-noir/75 ml-1.5">
+                        (giảm {formatVnd(appliedPromotion.discountAmount)})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemovePromotion}
+                      disabled={isCreatingOrder}
+                      className="shrink-0 px-2.5 py-1 rounded-control border border-tan bg-cream hover:bg-tan/30 text-noir font-semibold transition disabled:opacity-45 cursor-pointer"
+                    >
+                      Gỡ mã
+                    </button>
+                  </div>
+                )}
+
+                {promoError && (
+                  <p
+                    id="promotion-code-error"
+                    role="alert"
+                    className="text-xs font-semibold text-error"
+                  >
+                    {promoError}
+                  </p>
+                )}
+
+                {!promoError && promoNotice && (
+                  <p
+                    id="promotion-code-notice"
+                    className="text-xs font-semibold text-noir bg-warning/15 border border-warning/40 rounded-control px-2.5 py-1.5"
+                  >
+                    {promoNotice}
+                  </p>
+                )}
+              </div>
+
+              {/* Điểm thưởng (Dòng 19: chỉ có công tắc Dùng điểm tối đa có thể, không có ô nhập số) */}
+              <div className="border-t border-tan/60 pt-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label
+                    id="use-points-label"
+                    htmlFor="usePointsSwitch"
+                    className="text-xs font-bold text-noir cursor-pointer"
+                  >
+                    Dùng điểm
+                  </label>
+                  <button
+                    type="button"
+                    id="usePointsSwitch"
+                    role="switch"
+                    aria-checked={effectiveUsePoints}
+                    aria-labelledby="use-points-label"
+                    disabled={
+                      isLoadingLoyalty ||
+                      Boolean(loyaltyError) ||
+                      usablePoints <= 0 ||
+                      isCreatingOrder
+                    }
+                    onClick={() => setUsePoints((prev) => !prev)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                      isLoadingLoyalty || Boolean(loyaltyError) || usablePoints <= 0
+                        ? 'cursor-not-allowed border-tan/60 bg-tan/45 opacity-60'
+                        : effectiveUsePoints
+                          ? 'cursor-pointer border-kombu bg-kombu'
+                          : 'cursor-pointer border-tan bg-bone hover:border-moss'
+                    } disabled:cursor-not-allowed disabled:opacity-60`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+                        effectiveUsePoints
+                          ? 'translate-x-5.5 bg-bone'
+                          : 'translate-x-1 bg-noir/55'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {isLoadingLoyalty && (
+                  <p data-testid="loyalty-loading" className="text-xs text-noir/60">
+                    Đang tải số dư điểm thưởng...
+                  </p>
+                )}
+
+                {!isLoadingLoyalty && loyaltyError && (
+                  <p data-testid="loyalty-error" className="text-xs text-error">
+                    {loyaltyError}
+                  </p>
+                )}
+
+                {!isLoadingLoyalty && !loyaltyError && loyaltyPoints !== null && (
+                  <p data-testid="loyalty-summary-text" className="text-xs text-noir/75">
+                    Bạn có <strong className="text-noir">{availableLoyaltyPoints}</strong> điểm
+                    {' '}(dùng được <strong className="text-kombu">{usablePoints}</strong> điểm, giảm{' '}
+                    <strong className="text-kombu">{formatVnd(pointsDiscountAmount)}</strong>)
+                  </p>
+                )}
+              </div>
+
+              {/* Tạm tính / Giảm giá / Dùng điểm / Tổng */}
+              <div
+                data-testid="checkout-summary-box"
+                className="border-t border-tan/60 pt-3 space-y-1.5 text-sm"
+              >
                 <div className="flex justify-between text-noir/70">
-                  <span>Tính tổng:</span>
-                  <span>{formatVnd(totalAmount)}</span>
+                  <span>Tạm tính:</span>
+                  <span>{formatVnd(cartSubtotal)}</span>
+                </div>
+                <div className="flex justify-between text-noir/70">
+                  <span>Giảm giá:</span>
+                  <span className={previewDiscount > 0 ? 'font-semibold text-kombu' : ''}>
+                    {previewDiscount > 0 ? `-${formatVnd(previewDiscount)}` : formatVnd(0)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-noir/70">
+                  <span>Dùng điểm:</span>
+                  <span className={previewPointsDiscount > 0 ? 'font-semibold text-kombu' : ''}>
+                    {previewPointsDiscount > 0
+                      ? `-${formatVnd(previewPointsDiscount)}`
+                      : '0 điểm'}
+                  </span>
                 </div>
                 <div className="flex justify-between items-baseline pt-2 border-t border-tan/40">
-                  <span className="font-bold text-noir">Tổng cộng:</span>
+                  <span className="font-bold text-noir">Tổng:</span>
                   <span className="font-display text-xl font-bold text-kombu">
-                    {formatVnd(totalAmount)}
+                    {formatVnd(previewTotal)}
                   </span>
                 </div>
               </div>
@@ -761,7 +1232,7 @@ function CheckoutContent() {
               >
                 {isCreatingOrder
                   ? 'Đang tạo đơn hàng...'
-                  : `Xác nhận đặt đơn hàng (${formatVnd(totalAmount)})`}
+                  : `Xác nhận đặt đơn hàng (${formatVnd(previewTotal)})`}
               </button>
             </div>
           </div>
@@ -770,23 +1241,76 @@ function CheckoutContent() {
 
       {/* ======================= BƯỚC 2: THANH TOÁN QR ======================= */}
       {step === 'payment' && (
-        <QrPaymentScreen
-          orderId={queryOrderId || createdOrder?.id || pendingOrder?.orderId || ''}
-          initialOrder={
-            createdOrder &&
-            createdOrder.id === (queryOrderId || createdOrder.id)
-              ? createdOrder
-              : null
-          }
-          initialWallet={selectedWallet}
-          autoStartQr={qrAutoStart}
-          createdFromCart={
-            sessionCreatedOrderId === (queryOrderId || createdOrder?.id)
-              ? true
-              : undefined
-          }
-          onClearCart={clearAll}
-        />
+        <>
+          {createdOrder &&
+            typeof createdOrder.subtotalAmount === 'number' &&
+            (createdOrder.discountAmount > 0 ||
+              Boolean(createdOrder.promotionCode) ||
+              (createdOrder.pointsUsed ?? 0) > 0) && (
+              <div
+                data-testid="created-order-summary"
+                className="max-w-2xl mx-auto rounded-card border border-tan/60 bg-cream p-4 sm:p-5 shadow-soft space-y-1.5 text-sm"
+              >
+                <div className="flex justify-between text-noir/70">
+                  <span>Tạm tính:</span>
+                  <span>{formatVnd(createdOrder.subtotalAmount)}</span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-noir/70">
+                  <span className="min-w-0 break-all">
+                    Giảm giá
+                    {createdOrder.promotionCode ? ` (${createdOrder.promotionCode})` : ''}:
+                  </span>
+                  <span className={`shrink-0 ${createdOrder.discountAmount > 0 ? 'font-semibold text-kombu' : ''}`}>
+                    {createdOrder.discountAmount > 0
+                      ? `-${formatVnd(createdOrder.discountAmount)}`
+                      : formatVnd(0)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-noir/70">
+                  <span>Dùng điểm:</span>
+                  <span className={(createdOrder.pointsUsed ?? 0) > 0 ? 'font-semibold text-kombu' : ''}>
+                    {(createdOrder.pointsUsed ?? 0) > 0
+                      ? `${createdOrder.pointsUsed} điểm (-${formatVnd(createdOrder.pointsUsed * POINT_VALUE_VND)})`
+                      : '0 điểm'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-baseline border-t border-tan/40 pt-2">
+                  <span className="font-bold text-noir">Tổng:</span>
+                  <span className="font-display text-lg font-bold text-kombu">
+                    {formatVnd(createdOrder.totalAmount)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+          <QrPaymentScreen
+            orderId={queryOrderId || createdOrder?.id || pendingOrder?.orderId || ''}
+            initialOrder={
+              createdOrder &&
+              createdOrder.id === (queryOrderId || createdOrder.id)
+                ? createdOrder
+                : null
+            }
+            initialMethod={
+              sessionCreatedOrderId === (queryOrderId || createdOrder?.id || pendingOrder?.orderId || '')
+                ? selectedMethod
+                : pendingOrder &&
+                    pendingOrder.orderId === (queryOrderId || createdOrder?.id || pendingOrder.orderId) &&
+                    pendingOrder.method
+                  ? pendingOrder.method
+                  : selectedMethod
+            }
+            initialWallet={selectedWallet}
+            initialBank={selectedBank}
+            autoStartQr={qrAutoStart}
+            createdFromCart={
+              sessionCreatedOrderId === (queryOrderId || createdOrder?.id)
+                ? true
+                : undefined
+            }
+            onClearCart={clearAll}
+          />
+        </>
       )}
     </div>
   );

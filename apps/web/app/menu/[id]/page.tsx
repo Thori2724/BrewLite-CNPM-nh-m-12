@@ -5,15 +5,18 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   getProductById,
+  isSoldOut,
   ProductDetail,
   ProductTopping,
+  PRODUCT_STATUS_LABELS,
+  PRODUCTS_INVALIDATED_EVENT,
   SizeId,
   SugarLevel,
   IceLevel,
   CATEGORY_LABELS,
 } from '../../../services/api';
 import { calculatePrice } from '../../../utils/price';
-import { formatVnd } from '../../../utils/validation';
+import { formatVnd, validateNote } from '../../../utils/validation';
 import { useCart } from '../../../context/CartContext';
 
 const MAX_TOPPINGS = 3;
@@ -47,9 +50,11 @@ function ProductDetailContent() {
   const [cartError, setCartError] = useState<string | null>(null);
   const [toppingWarning, setToppingWarning] = useState<string | null>(null);
   const [quantityWarning, setQuantityWarning] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   // Dọn bộ đếm giờ khi component unmount / người dùng rời trang
   useEffect(() => {
@@ -63,41 +68,66 @@ function ProductDetailContent() {
     if (!id) return;
     let isCancelled = false;
 
-    getProductById(id)
-      .then((data) => {
-        if (!isCancelled) {
-          setProduct(data);
+    async function loadProduct(options: { showLoading: boolean; applyDefaults: boolean }) {
+      const seq = ++requestSeqRef.current;
+      try {
+        if (options.showLoading) {
+          setLoading(true);
           setError(null);
-          setLoading(false);
+        }
 
-          if (data) {
-            // Đặt mặc định theo server options nếu có
-            if (data.sizes && data.sizes.length > 0) {
-              const hasS = data.sizes.some((s) => s.value === 'S');
-              setSelectedSize(hasS ? 'S' : data.sizes[0].value);
-            }
-            if (data.sugarLevels && data.sugarLevels.length > 0) {
-              const hasP100 = data.sugarLevels.some((s) => s.value === 'P100');
-              setSelectedSugar(hasP100 ? 'P100' : data.sugarLevels[0].value);
-            }
-            if (data.iceLevels && data.iceLevels.length > 0) {
-              const hasNormal = data.iceLevels.some((i) => i.value === 'NORMAL');
-              setSelectedIce(hasNormal ? 'NORMAL' : data.iceLevels[0].value);
-            }
+        const data = await getProductById(id);
+
+        if (isCancelled || seq !== requestSeqRef.current) return;
+
+        setProduct(data);
+        setError(null);
+        setLoading(false);
+
+        if (options.applyDefaults && data) {
+          // Đặt mặc định theo server options nếu có
+          if (data.sizes && data.sizes.length > 0) {
+            const hasS = data.sizes.some((s) => s.value === 'S');
+            setSelectedSize(hasS ? 'S' : data.sizes[0].value);
+          }
+          if (data.sugarLevels && data.sugarLevels.length > 0) {
+            const hasP100 = data.sugarLevels.some((s) => s.value === 'P100');
+            setSelectedSugar(hasP100 ? 'P100' : data.sugarLevels[0].value);
+          }
+          if (data.iceLevels && data.iceLevels.length > 0) {
+            const hasNormal = data.iceLevels.some((i) => i.value === 'NORMAL');
+            setSelectedIce(hasNormal ? 'NORMAL' : data.iceLevels[0].value);
           }
         }
-      })
-      .catch((err: unknown) => {
-        if (!isCancelled) {
+      } catch (err: unknown) {
+        if (!isCancelled && seq === requestSeqRef.current && options.showLoading) {
           const message =
             err instanceof Error ? err.message : 'Không thể tải thông tin món. Vui lòng thử lại!';
           setError(message);
           setLoading(false);
         }
-      });
+      }
+    }
+
+    void loadProduct({ showLoading: true, applyDefaults: true });
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void loadProduct({ showLoading: false, applyDefaults: false });
+      }
+    };
+
+    const handleProductsInvalidated = () => {
+      void loadProduct({ showLoading: false, applyDefaults: false });
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener(PRODUCTS_INVALIDATED_EVENT, handleProductsInvalidated);
 
     return () => {
       isCancelled = true;
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener(PRODUCTS_INVALIDATED_EVENT, handleProductsInvalidated);
     };
   }, [id]);
 
@@ -164,8 +194,8 @@ function ProductDetailContent() {
     setQuantity((q) => Math.max(MIN_QUANTITY, q - 1));
   };
 
-  // Tính giá tạm tính phía client
-  const isOutOfStock = !product || product.stock <= 0;
+  // Tính giá tạm tính phía client (chỉ dựa vào stock <= 0 để xác định hết hàng)
+  const isOutOfStock = !product || isSoldOut(product.stock);
   const isCake = product?.category === 'CAKE';
   const currentSizeOption = !isCake ? product?.sizes?.find((s) => s.value === selectedSize) : undefined;
   const sizeExtraPrice = currentSizeOption ? currentSizeOption.extraPrice : 0;
@@ -188,6 +218,13 @@ function ProductDetailContent() {
       setQuantityWarning('Số lượng phải từ 1 đến 10.');
       return;
     }
+
+    const noteValidation = validateNote(note);
+    if (!noteValidation.isValid) {
+      setNoteError(noteValidation.error || 'Ghi chú không được vượt quá 200 ký tự');
+      return;
+    }
+    setNoteError(null);
 
     setCartError(null);
 
@@ -332,10 +369,10 @@ function ProductDetailContent() {
               alt={product.name}
               className={`w-full h-full object-cover ${isOutOfStock ? 'grayscale opacity-60' : ''}`}
             />
-            {/* Nhãn hết hàng (stock = 0) */}
+            {/* Nhãn hết hàng (stock <= 0) */}
             {isOutOfStock && (
               <span className="absolute top-3 right-3 bg-error text-bone text-xs px-3 py-1.5 rounded-control font-bold shadow-xs">
-                Hết hàng
+                {PRODUCT_STATUS_LABELS.OUT_OF_STOCK_BADGE}
               </span>
             )}
             <span className="absolute bottom-3 left-3 bg-kombu/85 text-bone text-xs px-2.5 py-1 rounded-control font-semibold backdrop-blur-xs">
@@ -522,10 +559,28 @@ function ProductDetailContent() {
               maxLength={MAX_NOTE_LENGTH}
               disabled={isOutOfStock}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              aria-invalid={Boolean(noteError)}
+              aria-describedby={noteError ? 'item-note-error' : undefined}
+              onChange={(e) => {
+                const val = e.target.value;
+                setNote(val);
+                if (noteError) {
+                  const res = validateNote(val);
+                  setNoteError(res.isValid ? null : res.error || null);
+                }
+              }}
               placeholder="Ví dụ: ít ngọt, pha đậm vị trà..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-cream border border-tan rounded-control text-noir placeholder:text-noir/40 focus:outline-none focus:border-moss focus:ring-2 focus:ring-moss/30 disabled:bg-bone disabled:text-noir/40"
+              className={`w-full px-3.5 py-2.5 text-xs sm:text-sm bg-cream border rounded-control text-noir placeholder:text-noir/40 focus:outline-none focus:ring-2 disabled:bg-bone disabled:text-noir/40 ${
+                noteError
+                  ? 'border-error focus:border-error focus:ring-error/30'
+                  : 'border-tan focus:border-moss focus:ring-moss/30'
+              }`}
             />
+            {noteError && (
+              <p id="item-note-error" role="alert" className="text-xs text-error font-medium mt-1">
+                {noteError}
+              </p>
+            )}
           </div>
 
           {/* 6. Số lượng và Giá tạm tính */}
@@ -583,7 +638,7 @@ function ProductDetailContent() {
             >
               {!isOutOfStock
                 ? `+ Thêm vào giỏ (${formatVnd(estimatedPrice)})`
-                : 'Tạm hết'}
+                : PRODUCT_STATUS_LABELS.OUT_OF_STOCK}
             </button>
           </div>
         </div>

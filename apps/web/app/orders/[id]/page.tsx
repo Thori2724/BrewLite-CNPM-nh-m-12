@@ -25,6 +25,7 @@ import {
   SizeId,
   SugarLevel,
   IceLevel,
+  notifyProductsInvalidated,
 } from '../../../services/api';
 import { cancelOrderApi, getOrderByIdApi, OrderApiError } from '../../../services/orders';
 import { clearAuthSession, getSafeRedirectUrl } from '../../../utils/auth';
@@ -174,7 +175,7 @@ function OrderDetailContent() {
         if (!isCancelled) {
           if (err instanceof OrderApiError) {
             if (err.statusCode === 401) {
-              router.push(`/login?redirect=${encodeURIComponent(`/orders/${orderId}`)}&expired=true`);
+              redirectToExpiredLogin();
               return;
             }
             if (err.statusCode === 404) {
@@ -184,7 +185,7 @@ function OrderDetailContent() {
               setLoading(false);
               return;
             }
-            setError(err.message || ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
+            setError(formatServerOrNetworkErrorMessage(err.statusCode, err.message));
           } else {
             setError(ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
           }
@@ -195,7 +196,7 @@ function OrderDetailContent() {
     return () => {
       isCancelled = true;
     };
-  }, [isReady, orderId, router]);
+  }, [isReady, orderId, redirectToExpiredLogin]);
 
   // Gọi lại API khi người dùng bấm nút "Tải lại" hoặc "Thử lại"
   const handleManualReload = useCallback(async () => {
@@ -212,7 +213,7 @@ function OrderDetailContent() {
     } catch (err: unknown) {
       if (err instanceof OrderApiError) {
         if (err.statusCode === 401) {
-          router.push(`/login?redirect=${encodeURIComponent(`/orders/${orderId}`)}&expired=true`);
+          redirectToExpiredLogin();
           return;
         }
         if (err.statusCode === 404) {
@@ -221,7 +222,7 @@ function OrderDetailContent() {
           setOrder(null);
           return;
         }
-        setError(err.message || ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
+        setError(formatServerOrNetworkErrorMessage(err.statusCode, err.message));
       } else {
         setError(ORDER_ERROR_MESSAGES.UNKNOWN_ERROR);
       }
@@ -229,7 +230,7 @@ function OrderDetailContent() {
       setLoading(false);
       setIsReloading(false);
     }
-  }, [orderId, router]);
+  }, [orderId, redirectToExpiredLogin]);
 
   const handleOpenCancelDialog = () => {
     if (!order || cancelInFlightRef.current || isCancelling) return;
@@ -255,6 +256,7 @@ function OrderDetailContent() {
 
     try {
       const cancelledOrder = await cancelOrderApi(targetOrderId);
+      notifyProductsInvalidated();
       clearMatchingPendingOrder(targetOrderId);
 
       const resolvedCancelPayments =
@@ -479,8 +481,21 @@ function OrderDetailContent() {
   const isPayable = order.status === 'PENDING' || order.status === 'PAYMENT_FAILED';
   const canCancel = isOrderCancellable(order.status);
   const hasSuccessPayment = (order.payments || []).some((p) => p.status === 'SUCCESS');
+  const promoCode =
+    typeof order.promotionCode === 'string' && order.promotionCode.trim()
+      ? order.promotionCode.trim()
+      : null;
+  const discountAmount =
+    typeof order.discountAmount === 'number' && Number.isFinite(order.discountAmount)
+      ? order.discountAmount
+      : 0;
+  const pointsUsed =
+    typeof order.pointsUsed === 'number' && Number.isFinite(order.pointsUsed)
+      ? order.pointsUsed
+      : 0;
   const showRefundNotice =
     !isVerifyingRefundStatus && order.status === 'CANCELLED' && hasSuccessPayment;
+  const showPointsRefundNotice = order.status === 'CANCELLED' && pointsUsed > 0;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -539,13 +554,25 @@ function OrderDetailContent() {
         <div className="space-y-1">
           <h1 className="font-display text-lg sm:text-xl font-bold">{bannerConfig.title}</h1>
           <p className="text-xs sm:text-sm opacity-90">{bannerConfig.description}</p>
-          {showRefundNotice && (
-            <p
-              data-testid="order-refund-notice"
-              className="mt-1.5 inline-block rounded-control border border-tan/70 bg-bone/80 px-3 py-1.5 text-xs sm:text-sm font-semibold text-kombu"
-            >
-              Tiền sẽ được hoàn lại (mô phỏng)
-            </p>
+          {(showRefundNotice || showPointsRefundNotice) && (
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {showRefundNotice && (
+                <p
+                  data-testid="order-refund-notice"
+                  className="inline-block rounded-control border border-tan/70 bg-bone/80 px-3 py-1.5 text-xs sm:text-sm font-semibold text-kombu"
+                >
+                  Tiền sẽ được hoàn lại (mô phỏng)
+                </p>
+              )}
+              {showPointsRefundNotice && (
+                <p
+                  data-testid="order-points-refund-notice"
+                  className="inline-block rounded-control border border-moss/45 bg-moss/15 px-3 py-1.5 text-xs sm:text-sm font-semibold text-kombu"
+                >
+                  Đã hoàn lại {pointsUsed} điểm
+                </p>
+              )}
+            </div>
           )}
           {order.status === 'PAYMENT_FAILED' && latestFailureReason && (
             <p
@@ -746,9 +773,6 @@ function OrderDetailContent() {
                         <span className="font-bold text-noir">
                           {PAYMENT_METHOD_LABELS[payment.method] || payment.method}
                         </span>
-                        <span className="font-mono text-xs text-noir/80 bg-cream px-2 py-0.5 rounded-control border border-tan/60">
-                          •••• {payment.accountLast4}
-                        </span>
                       </div>
                       <div className="text-xs text-noir/60">
                         Thời gian: {formatVietnamDateTime(payment.createdAt)}
@@ -814,15 +838,42 @@ function OrderDetailContent() {
               {order.note && order.note.trim() && (
                 <div className="pt-2 border-t border-tan/60">
                   <span className="text-noir/65 block text-xs mb-1">Ghi chú đơn hàng:</span>
-                  <p className="text-noir bg-tan/25 border border-tan/60 rounded-control p-2.5 text-xs sm:text-sm">
+                  <p className="text-noir bg-tan/25 border border-tan/60 rounded-control p-2.5 text-xs sm:text-sm break-words">
                     {order.note}
                   </p>
                 </div>
               )}
             </div>
 
-            {/* 7. Tổng tiền: totalAmount lấy nguyên giá trị server trả về */}
-            <div className="pt-3 border-t border-tan/60">
+            {/* 7. Mã đã dùng, tiền giảm, điểm đã dùng & Tổng tiền: lấy nguyên giá trị server trả về */}
+            <div className="pt-3 border-t border-tan/60 space-y-2">
+              {(promoCode || discountAmount > 0 || pointsUsed > 0) && (
+                <div
+                  data-testid="order-discount-summary"
+                  className="space-y-1.5 text-sm pb-2 border-b border-tan/40"
+                >
+                  {promoCode && (
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <span className="text-noir/65">Mã đã dùng:</span>
+                      <span className="font-semibold text-kombu break-all text-right">{promoCode}</span>
+                    </div>
+                  )}
+                  {discountAmount > 0 && (
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <span className="text-noir/65">Tiền giảm:</span>
+                      <span className="font-semibold text-kombu">
+                        -{formatVndPrice(discountAmount)}
+                      </span>
+                    </div>
+                  )}
+                  {pointsUsed > 0 && (
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <span className="text-noir/65">Điểm đã dùng:</span>
+                      <span className="font-semibold text-kombu">{pointsUsed} điểm</span>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex justify-between items-baseline">
                 <span className="text-sm font-bold text-noir">Tổng tiền đơn hàng:</span>
                 <span

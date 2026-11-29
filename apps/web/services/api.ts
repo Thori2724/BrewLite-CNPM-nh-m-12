@@ -95,7 +95,7 @@ export const ORDER_STATUS_LABELS = {
 
 export const PAYMENT_METHOD_LABELS = {
   WALLET: 'Ví điện tử (ZaloPay/Momo)',
-  CARD: 'Thẻ ngân hàng',
+  CARD: 'Chuyển khoản ngân hàng',
 } as const;
 
 export const PRODUCT_STATUS_LABELS = {
@@ -105,8 +105,32 @@ export const PRODUCT_STATUS_LABELS = {
   HIDDEN: 'Đã ẩn',
 } as const;
 
+export const PRODUCTS_INVALIDATED_EVENT = 'brewlite:products-invalidated';
+
+/**
+ * Kiểm tra món đã hết hàng hay chưa — chỉ dựa duy nhất vào `stock <= 0`.
+ */
+export function isSoldOut(stock: number): boolean {
+  return typeof stock !== 'number' || !Number.isFinite(stock) || stock <= 0;
+}
+
 export function getProductStockLabel(stock: number): string {
-  return stock > 0 ? PRODUCT_STATUS_LABELS.AVAILABLE : PRODUCT_STATUS_LABELS.OUT_OF_STOCK;
+  return isSoldOut(stock) ? PRODUCT_STATUS_LABELS.OUT_OF_STOCK : PRODUCT_STATUS_LABELS.AVAILABLE;
+}
+
+/**
+ * Phát tín hiệu báo menu và trang chi tiết món cần tải lại số liệu mới từ máy chủ
+ * ngay sau khi đặt đơn hoặc hủy đơn thành công.
+ */
+export function notifyProductsInvalidated(): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') {
+    return;
+  }
+  try {
+    window.dispatchEvent(new Event(PRODUCTS_INVALIDATED_EVENT));
+  } catch {
+    // Bỏ qua nếu môi trường không hỗ trợ Event
+  }
 }
 
 // 7. Kiểu dữ liệu Sản phẩm và Chi tiết sản phẩm
@@ -140,6 +164,7 @@ export interface CreateProductDto {
   category: Category;
   basePrice: number;
   imageUrl?: string;
+  stock?: number;
 }
 
 export interface UpdateProductDto {
@@ -152,6 +177,8 @@ export interface UpdateProductDto {
 
 export interface UpdateProductAvailabilityDto {
   isAvailable: boolean;
+  /** Bắt buộc khi isAvailable = true (1..9999); bỏ qua khi isAvailable = false. */
+  stock?: number;
 }
 
 export const PRODUCT_ENDPOINTS = {
@@ -190,11 +217,14 @@ export async function getProducts(params?: GetProductsParams): Promise<Product[]
 
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { cache: 'no-store' });
   } catch {
     throw new Error('Không kết nối được máy chủ, vui lòng thử lại');
   }
   if (!res.ok) {
+    if (typeof res.status === 'number' && res.status >= 500) {
+      throw new Error('Không kết nối được máy chủ, vui lòng thử lại');
+    }
     let errorMessage = 'Không thể tải danh sách sản phẩm';
     try {
       const data = await res.json();
@@ -224,7 +254,7 @@ export async function getProductById(id: string): Promise<ProductDetail | null> 
 
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { cache: 'no-store' });
   } catch {
     throw new Error('Không kết nối được máy chủ, vui lòng thử lại');
   }
@@ -233,6 +263,9 @@ export async function getProductById(id: string): Promise<ProductDetail | null> 
   }
 
   if (!res.ok) {
+    if (typeof res.status === 'number' && res.status >= 500) {
+      throw new Error('Không kết nối được máy chủ, vui lòng thử lại');
+    }
     let errorMessage = 'Không thể tải thông tin món';
     try {
       const data = await res.json();
@@ -296,22 +329,27 @@ export async function updateProductApi(
 }
 
 /**
- * Gạt trạng thái đang bán / tạm hết của món (stock = 999 hoặc 0).
+ * Gạt trạng thái đang bán / tạm hết của món kèm số lượng tồn kho (1..9999 khi isAvailable = true).
  * Endpoint: PATCH /products/:id/availability (STAFF, ADMIN)
  */
 export async function updateProductAvailabilityApi(
   id: string,
-  isAvailableOrDto: boolean | UpdateProductAvailabilityDto
+  isAvailableOrDto: boolean | UpdateProductAvailabilityDto,
+  stockArg?: number
 ): Promise<ProductManage> {
   const isAvailable =
     typeof isAvailableOrDto === 'boolean' ? isAvailableOrDto : isAvailableOrDto.isAvailable;
+  const stock = typeof isAvailableOrDto === 'boolean' ? stockArg : isAvailableOrDto.stock;
 
   if (isMockProductsActive()) {
-    return mockUpdateProductAvailability(id, isAvailable);
+    return mockUpdateProductAvailability(id, isAvailable, stock);
   }
+
+  const body: UpdateProductAvailabilityDto =
+    isAvailable && stock !== undefined ? { isAvailable, stock } : { isAvailable };
 
   return apiRequest<ProductManage>(PRODUCT_ENDPOINTS.AVAILABILITY(id), {
     method: 'PATCH',
-    body: JSON.stringify({ isAvailable }),
+    body: JSON.stringify(body),
   });
 }

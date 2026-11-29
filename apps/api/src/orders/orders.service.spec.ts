@@ -13,9 +13,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   Category,
   IceLevel,
+  LoyaltyType,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  PromotionType,
   ReceiveType,
   Role,
   Size,
@@ -28,10 +30,15 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ORDER_NOT_FOUND_MESSAGE } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../products/products.constants';
+import {
+  PROMOTION_CODE_NOT_FOUND_MESSAGE,
+  PROMOTION_INACTIVE_MESSAGE,
+} from '../promotions/promotions.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrdersController } from './orders.controller';
 import {
+  INSUFFICIENT_POINTS_MESSAGE,
   INVALID_ORDER_STATUS_MESSAGE,
   ORDER_CANNOT_CANCEL_MESSAGE,
   ORDER_STATUS_CHANGED_MESSAGE,
@@ -44,12 +51,25 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
   let service: OrdersService;
   let controller: OrdersController;
   let txMock: {
+    promotion: {
+      findUnique: jest.Mock;
+    };
     product: {
       updateMany: jest.Mock;
       findMany: jest.Mock;
     };
+    user: {
+      findUnique: jest.Mock;
+      update: jest.Mock;
+      updateMany: jest.Mock;
+    };
+    $queryRaw: jest.Mock;
+    loyaltyTransaction: {
+      create: jest.Mock;
+    };
     order: {
       create: jest.Mock;
+      updateMany: jest.Mock;
     };
     orderItem: {
       create: jest.Mock;
@@ -119,9 +139,23 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
   beforeEach(async () => {
     let itemCounter = 0;
     txMock = {
+      promotion: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
       product: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn().mockResolvedValue([]),
+      },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ loyaltyPoints: 50 }),
+        update: jest.fn().mockResolvedValue({ id: USER_ID, loyaltyPoints: 60 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([{ revoked: 0 }]),
+      loyaltyTransaction: {
+        create: jest.fn().mockResolvedValue({
+          id: '66666666-0000-0000-0000-000000000001',
+        }),
       },
       order: {
         create: jest
@@ -134,11 +168,17 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
               status: data.status,
               receiveType: data.receiveType,
               note: data.note,
+              subtotalAmount: data.subtotalAmount,
+              discountAmount: data.discountAmount,
+              promotionCode: data.promotionCode,
+              pointsUsed: data.pointsUsed,
+              pointsEarned: data.pointsEarned,
               totalAmount: data.totalAmount,
               createdAt: new Date('2026-11-05T03:00:00.000Z'),
               updatedAt: new Date('2026-11-05T03:00:00.000Z'),
             }),
           ),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       orderItem: {
         create: jest
@@ -377,6 +417,11 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         status: OrderStatus.PENDING,
         receiveType: ReceiveType.TAKE_AWAY,
         note: 'Cho xin thêm quai xách giấy',
+        subtotalAmount: 136000,
+        discountAmount: 0,
+        promotionCode: null,
+        pointsUsed: 0,
+        pointsEarned: 0,
         totalAmount: 136000,
         createdAt: new Date('2026-11-05T03:00:00.000Z'),
         items: [
@@ -539,8 +584,52 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
     });
   });
 
-  describe('6 & 7. Kiểm tra món đang bán / tạm hết (stock > 0 vs stock = 0, 409 Conflict)', () => {
-    it('món đang bán (stock > 0) thì tạo đơn thành công và stock KHÔNG đổi', async () => {
+  describe('6 & 7. Trừ kho có điều kiện, gộp theo productId và rollback khi không đủ hàng (409 Conflict)', () => {
+    it('(a) đặt đơn thành công trừ đúng số lượng từng món bằng câu cập nhật có điều kiện stock >= số lượng cần', async () => {
+      prisma.product.findMany.mockResolvedValue([mockMilkTea, mockCake]);
+
+      const result = await service.create(USER_ID, {
+        items: [
+          {
+            productId: mockMilkTea.id,
+            quantity: 3,
+            size: Size.M,
+          },
+          {
+            productId: mockCake.id,
+            quantity: 2,
+          },
+        ],
+      });
+
+      expect(result.id).toBe('33333333-0000-0000-0000-000000000001');
+      expect(result.status).toBe(OrderStatus.PENDING);
+      expect(txMock.product.updateMany).toHaveBeenCalledTimes(2);
+      expect(txMock.product.updateMany).toHaveBeenNthCalledWith(1, {
+        where: {
+          id: mockMilkTea.id,
+          isVisible: true,
+          stock: { gte: 3 },
+        },
+        data: {
+          stock: { decrement: 3 },
+        },
+      });
+      expect(txMock.product.updateMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          id: mockCake.id,
+          isVisible: true,
+          stock: { gte: 2 },
+        },
+        data: {
+          stock: { decrement: 2 },
+        },
+      });
+      expect(txMock.order.create).toHaveBeenCalledTimes(1);
+      expect(txMock.orderItem.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('(b) cùng một món nhưng khác size ở nhiều dòng được gộp số lượng khi trừ kho', async () => {
       prisma.product.findMany.mockResolvedValue([mockMilkTea]);
 
       const result = await service.create(USER_ID, {
@@ -560,12 +649,72 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
 
       expect(result.id).toBe('33333333-0000-0000-0000-000000000001');
       expect(result.status).toBe(OrderStatus.PENDING);
+      expect(txMock.product.updateMany).toHaveBeenCalledTimes(1);
+      expect(txMock.product.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: mockMilkTea.id,
+          isVisible: true,
+          stock: { gte: 5 },
+        },
+        data: {
+          stock: { decrement: 5 },
+        },
+      });
       expect(txMock.order.create).toHaveBeenCalledTimes(1);
       expect(txMock.orderItem.create).toHaveBeenCalledTimes(2);
-      expect(txMock.product.updateMany).not.toHaveBeenCalled();
     });
 
-    it('từ chối cả đơn với 409 kèm details (không có available) và không tạo đơn khi có 1 món tạm hết (stock = 0)', async () => {
+    it('(b & c) cùng 1 món khác size có tổng vượt kho: trả 409 "Sản phẩm \'X\' chỉ còn N" kèm details có available và không tạo đơn', async () => {
+      prisma.product.findMany.mockResolvedValue([mockMilkTea]);
+      txMock.product.updateMany.mockResolvedValueOnce({ count: 0 });
+      txMock.product.findMany.mockResolvedValueOnce([
+        {
+          id: mockMilkTea.id,
+          name: mockMilkTea.name,
+          stock: 4,
+        },
+      ]);
+
+      let caughtError: unknown;
+      try {
+        await service.create(USER_ID, {
+          items: [
+            { productId: mockMilkTea.id, quantity: 2, size: Size.S },
+            { productId: mockMilkTea.id, quantity: 3, size: Size.L },
+          ],
+        });
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(ConflictException);
+      expect((caughtError as ConflictException).getResponse()).toEqual({
+        statusCode: 409,
+        message: "Sản phẩm 'Trà sữa truyền thống' chỉ còn 4",
+        error: 'Conflict',
+        details: [
+          {
+            productId: mockMilkTea.id,
+            name: 'Trà sữa truyền thống',
+            available: 4,
+          },
+        ],
+      });
+      expect(txMock.product.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: mockMilkTea.id,
+          isVisible: true,
+          stock: { gte: 5 },
+        },
+        data: {
+          stock: { decrement: 5 },
+        },
+      });
+      expect(txMock.order.create).not.toHaveBeenCalled();
+      expect(txMock.orderItem.create).not.toHaveBeenCalled();
+    });
+
+    it('(c) từ chối cả đơn trong transaction với 409 "Sản phẩm \'X\' hiện đã tạm hết" kèm details có available = 0 khi món hết hàng', async () => {
       const mockOutOfStock = {
         id: '11111111-0000-0000-0000-000000000003',
         name: 'Bạc xỉu',
@@ -574,6 +723,16 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         stock: 0,
       };
       prisma.product.findMany.mockResolvedValue([mockMilkTea, mockOutOfStock]);
+      txMock.product.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+      txMock.product.findMany.mockResolvedValueOnce([
+        {
+          id: mockOutOfStock.id,
+          name: mockOutOfStock.name,
+          stock: 0,
+        },
+      ]);
 
       let caughtError: unknown;
       try {
@@ -596,21 +755,21 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
           {
             productId: mockOutOfStock.id,
             name: 'Bạc xỉu',
+            available: 0,
           },
         ],
       });
       expect(txMock.order.create).not.toHaveBeenCalled();
       expect(txMock.orderItem.create).not.toHaveBeenCalled();
-      expect(txMock.product.updateMany).not.toHaveBeenCalled();
     });
 
-    it('liệt kê đủ các món tạm hết trong details khi đơn có nhiều món tạm hết (stock = 0) và không tạo đơn nào', async () => {
+    it('(c) liệt kê TẤT CẢ món thiếu trong details (available > 0 và available = 0), message nói về món thiếu đầu tiên và không tạo đơn nào', async () => {
       const mockBacXiu = {
         id: '11111111-0000-0000-0000-000000000003',
         name: 'Bạc xỉu',
         category: Category.COFFEE,
         basePrice: 32000,
-        stock: 0,
+        stock: 2,
       };
       const mockMatcha = {
         id: '11111111-0000-0000-0000-000000000008',
@@ -624,12 +783,28 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         mockBacXiu,
         mockMatcha,
       ]);
+      txMock.product.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+      txMock.product.findMany.mockResolvedValueOnce([
+        {
+          id: mockBacXiu.id,
+          name: mockBacXiu.name,
+          stock: 2,
+        },
+        {
+          id: mockMatcha.id,
+          name: mockMatcha.name,
+          stock: 0,
+        },
+      ]);
 
       let caughtError: unknown;
       try {
         await service.create(USER_ID, {
           items: [
-            { productId: mockBacXiu.id, quantity: 1 },
+            { productId: mockBacXiu.id, quantity: 3 },
             { productId: mockMilkTea.id, quantity: 2 },
             { productId: mockMatcha.id, quantity: 1 },
           ],
@@ -641,16 +816,18 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
       expect(caughtError).toBeInstanceOf(ConflictException);
       expect((caughtError as ConflictException).getResponse()).toEqual({
         statusCode: 409,
-        message: "Sản phẩm 'Bạc xỉu' hiện đã tạm hết",
+        message: "Sản phẩm 'Bạc xỉu' chỉ còn 2",
         error: 'Conflict',
         details: [
           {
             productId: mockBacXiu.id,
             name: 'Bạc xỉu',
+            available: 2,
           },
           {
             productId: mockMatcha.id,
             name: 'Trà sữa matcha',
+            available: 0,
           },
         ],
       });
@@ -885,6 +1062,11 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         status: OrderStatus.PAID,
         receiveType: ReceiveType.TAKE_AWAY,
         note: 'Cho xin thêm quai xách giấy',
+        subtotalAmount: 136000,
+        discountAmount: 0,
+        promotionCode: null,
+        pointsUsed: 0,
+        pointsEarned: 0,
         totalAmount: 136000,
         createdAt: new Date('2026-11-05T03:00:00.000Z'),
         items: [
@@ -1177,13 +1359,22 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         prisma.order.findFirst.mockResolvedValueOnce(
           buildMockOrder(fromStatus),
         );
-        prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+        if (toStatus === OrderStatus.CANCELLED) {
+          txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
+        } else {
+          prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+        }
 
         const result = await controller.updateStatus(ORDER_ID, {
           status: toStatus,
         });
 
-        expect(prisma.order.updateMany).toHaveBeenLastCalledWith({
+        const targetOrderUpdateMock =
+          toStatus === OrderStatus.CANCELLED
+            ? txMock.order.updateMany
+            : prisma.order.updateMany;
+
+        expect(targetOrderUpdateMock).toHaveBeenLastCalledWith({
           where: {
             id: ORDER_ID,
             status: fromStatus,
@@ -1200,6 +1391,41 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         });
         expect(result.customer).not.toHaveProperty('passwordHash');
       }
+    });
+
+    it('(b) nhân viên hủy đơn PAID qua PATCH /orders/:id/status hoàn đúng số lượng vào kho trong cùng transaction', async () => {
+      const paidOrder = {
+        ...buildMockOrder(OrderStatus.PAID),
+        items: [
+          {
+            ...buildMockOrder(OrderStatus.PAID).items[0],
+            quantity: 3,
+          },
+        ],
+      };
+      prisma.order.findFirst.mockResolvedValueOnce(paidOrder);
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      const result = await controller.updateStatus(ORDER_ID, {
+        status: OrderStatus.CANCELLED,
+      });
+
+      expect(result.status).toBe(OrderStatus.CANCELLED);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(txMock.order.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: ORDER_ID,
+          status: OrderStatus.PAID,
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+        },
+      });
+      expect(txMock.product.updateMany).toHaveBeenCalledTimes(1);
+      expect(txMock.product.updateMany).toHaveBeenCalledWith({
+        where: { id: mockMilkTea.id },
+        data: { stock: { increment: 3 } },
+      });
     });
 
     it('từ chối các chuyển sai (lùi, bỏ bước, từ COMPLETED/CANCELLED, hủy từ PREPARING/READY) bằng 409 kèm nhãn tiếng Việt mục 9.3', async () => {
@@ -1468,7 +1694,7 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         prisma.order.findFirst.mockResolvedValueOnce(
           buildUserOrder(fromStatus),
         );
-        prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+        txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
 
         const result = await controller.cancel(
           {
@@ -1494,7 +1720,7 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
             },
           },
         });
-        expect(prisma.order.updateMany).toHaveBeenLastCalledWith({
+        expect(txMock.order.updateMany).toHaveBeenLastCalledWith({
           where: {
             id: ORDER_ID,
             status: fromStatus,
@@ -1503,12 +1729,21 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
             status: OrderStatus.CANCELLED,
           },
         });
+        expect(txMock.product.updateMany).toHaveBeenLastCalledWith({
+          where: { id: mockMilkTea.id },
+          data: { stock: { increment: 1 } },
+        });
         expect(result).toEqual({
           id: ORDER_ID,
           orderNumber: 1001,
           status: OrderStatus.CANCELLED,
           receiveType: ReceiveType.TAKE_AWAY,
           note: 'Cho xin thêm quai xách giấy',
+          subtotalAmount: 53000,
+          discountAmount: 0,
+          promotionCode: null,
+          pointsUsed: 0,
+          pointsEarned: 0,
           totalAmount: 53000,
           createdAt: new Date('2026-11-05T03:00:00.000Z'),
           items: [
@@ -1543,11 +1778,94 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
       }
     });
 
+    it('(a) khách hủy đơn PENDING hoàn đúng số lượng vào kho trong cùng transaction', async () => {
+      const pendingOrder = {
+        ...buildUserOrder(OrderStatus.PENDING),
+        items: [
+          {
+            ...buildUserOrder(OrderStatus.PENDING).items[0],
+            quantity: 4,
+          },
+        ],
+      };
+      prisma.order.findFirst.mockResolvedValueOnce(pendingOrder);
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      const result = await service.cancelForUser(USER_ID, ORDER_ID);
+
+      expect(result.status).toBe(OrderStatus.CANCELLED);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(txMock.order.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: ORDER_ID,
+          status: OrderStatus.PENDING,
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+        },
+      });
+      expect(txMock.product.updateMany).toHaveBeenCalledTimes(1);
+      expect(txMock.product.updateMany).toHaveBeenCalledWith({
+        where: { id: mockMilkTea.id },
+        data: { stock: { increment: 4 } },
+      });
+    });
+
+    it('(c) đơn có cùng món khác size ở nhiều dòng được gộp tổng số lượng theo productId khi hoàn kho', async () => {
+      const multiSizeOrder = {
+        ...buildUserOrder(OrderStatus.PENDING),
+        items: [
+          {
+            ...buildUserOrder(OrderStatus.PENDING).items[0],
+            id: '88888888-0000-0000-0000-000000000001',
+            productId: mockMilkTea.id,
+            size: Size.S,
+            quantity: 2,
+          },
+          {
+            ...buildUserOrder(OrderStatus.PENDING).items[0],
+            id: '88888888-0000-0000-0000-000000000002',
+            productId: mockMilkTea.id,
+            size: Size.L,
+            quantity: 3,
+          },
+          {
+            id: '88888888-0000-0000-0000-000000000003',
+            orderId: ORDER_ID,
+            productId: mockCake.id,
+            productName: mockCake.name,
+            size: null,
+            sugarLevel: null,
+            iceLevel: null,
+            quantity: 1,
+            unitPrice: 30000,
+            lineTotal: 30000,
+            note: null,
+            toppings: [],
+          },
+        ],
+      };
+      prisma.order.findFirst.mockResolvedValueOnce(multiSizeOrder);
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await service.cancelForUser(USER_ID, ORDER_ID);
+
+      expect(txMock.product.updateMany).toHaveBeenCalledTimes(2);
+      expect(txMock.product.updateMany).toHaveBeenNthCalledWith(1, {
+        where: { id: mockMilkTea.id },
+        data: { stock: { increment: 5 } },
+      });
+      expect(txMock.product.updateMany).toHaveBeenNthCalledWith(2, {
+        where: { id: mockCake.id },
+        data: { stock: { increment: 1 } },
+      });
+    });
+
     it('không thay đổi bảng Payment khi hủy đơn đang PAID (Payment vẫn giữ nguyên SUCCESS)', async () => {
       prisma.order.findFirst.mockResolvedValueOnce(
         buildUserOrder(OrderStatus.PAID),
       );
-      prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
 
       const cancelResult = await service.cancelForUser(USER_ID, ORDER_ID);
       expect(cancelResult.status).toBe(OrderStatus.CANCELLED);
@@ -1604,10 +1922,11 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
           },
         }),
       );
-      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+      expect(txMock.order.updateMany).not.toHaveBeenCalled();
+      expect(txMock.product.updateMany).not.toHaveBeenCalled();
     });
 
-    it('ném 409 "Không thể hủy đơn ở trạng thái hiện tại" khi đơn đang PREPARING, READY, COMPLETED hoặc CANCELLED', async () => {
+    it('(d & e) ném 409 "Không thể hủy đơn ở trạng thái hiện tại" và KHÔNG hoàn kho khi đơn đang PREPARING, READY, COMPLETED hoặc đã CANCELLED (hủy lần 2)', async () => {
       const nonCancellableStatuses: OrderStatus[] = [
         OrderStatus.PREPARING,
         OrderStatus.READY,
@@ -1623,20 +1942,21 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         );
       }
 
-      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+      expect(txMock.order.updateMany).not.toHaveBeenCalled();
+      expect(txMock.product.updateMany).not.toHaveBeenCalled();
     });
 
-    it('ném 409 "Trạng thái đơn đã thay đổi, vui lòng tải lại" khi cập nhật có điều kiện thất bại (count = 0)', async () => {
+    it('(d) ném 409 "Trạng thái đơn đã thay đổi, vui lòng tải lại" và dừng ngay không hoàn kho khi cập nhật có điều kiện thất bại (count = 0)', async () => {
       prisma.order.findFirst.mockResolvedValueOnce(
         buildUserOrder(OrderStatus.PAID),
       );
-      prisma.order.updateMany.mockResolvedValueOnce({ count: 0 });
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(service.cancelForUser(USER_ID, ORDER_ID)).rejects.toThrow(
         new ConflictException(ORDER_STATUS_CHANGED_MESSAGE),
       );
 
-      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      expect(txMock.order.updateMany).toHaveBeenCalledWith({
         where: {
           id: ORDER_ID,
           status: OrderStatus.PAID,
@@ -1645,6 +1965,7 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
           status: OrderStatus.CANCELLED,
         },
       });
+      expect(txMock.product.updateMany).not.toHaveBeenCalled();
     });
 
     it('ném 401 khi chưa đăng nhập (req.user thiếu id)', () => {
@@ -1656,6 +1977,968 @@ describe('Orders (OrdersService & CreateOrderDto)', () => {
         ),
       );
       expect(prisma.order.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('14. VIỆC 8 - POST /orders áp mã giảm giá & 5 trường mới trên mọi endpoint trả đơn', () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    });
+
+    it('(a) & (j) không gửi mã & bỏ qua subtotalAmount/discountAmount/totalAmount/pointsUsed/pointsEarned từ client: subtotalAmount = totalAmount, discountAmount = 0, promotionCode = null, pointsUsed = 0, pointsEarned = 0', async () => {
+      const dto = (await pipe.transform(
+        {
+          subtotalAmount: 1,
+          discountAmount: 999999,
+          totalAmount: 1,
+          pointsUsed: 50,
+          pointsEarned: 999,
+          items: [{ productId: mockCake.id, quantity: 2 }],
+        },
+        { type: 'body', metatype: CreateOrderDto },
+      )) as CreateOrderDto;
+
+      const res = await service.create(USER_ID, dto);
+
+      expect(txMock.promotion.findUnique).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 0,
+        promotionCode: null,
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 60000,
+      });
+    });
+
+    it('validate promotionCode: gửi chuỗi rỗng/khoảng trắng, dài > 30 ký tự, số hoặc null -> 400 mảng chuỗi tiếng Anh, không gọi transaction', async () => {
+      const invalidCodes = ['', '   ', 'A'.repeat(31), 12345, null];
+
+      for (const badCode of invalidCodes) {
+        let caught: unknown;
+        try {
+          const transformed = (await pipe.transform(
+            {
+              promotionCode: badCode,
+              items: [{ productId: mockCake.id, quantity: 1 }],
+            },
+            { type: 'body', metatype: CreateOrderDto },
+          )) as CreateOrderDto;
+          await service.create(USER_ID, transformed);
+        } catch (err) {
+          caught = err;
+        }
+
+        expect(caught).toBeInstanceOf(BadRequestException);
+        const body = (caught as BadRequestException).getResponse() as {
+          message: unknown;
+        };
+        expect(Array.isArray(body.message)).toBe(true);
+      }
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('(b), (c), (d), (g) áp dụng mã PERCENT không trần, PERCENT có trần, FIXED, chuẩn hóa mã viết thường có khoảng trắng, và chặn không giảm dưới 1.000đ', async () => {
+      // (b) & (d) PERCENT không trần (10%) + mã viết thường có khoảng trắng trên đơn 2 bánh (60.000) -> giảm 6.000, total 54.000
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'BREW10',
+        type: PromotionType.PERCENT,
+        value: 10,
+        maxDiscount: null,
+        isActive: true,
+      });
+
+      const dtoNoCap = (await pipe.transform(
+        {
+          promotionCode: '  brew10  ',
+          items: [{ productId: mockCake.id, quantity: 2 }],
+        },
+        { type: 'body', metatype: CreateOrderDto },
+      )) as CreateOrderDto;
+
+      expect(dtoNoCap.promotionCode).toBe('BREW10');
+      const resNoCap = await service.create(USER_ID, dtoNoCap);
+      expect(txMock.promotion.findUnique).toHaveBeenCalledWith({
+        where: { code: 'BREW10' },
+        select: {
+          code: true,
+          type: true,
+          value: true,
+          maxDiscount: true,
+          isActive: true,
+        },
+      });
+      expect(resNoCap).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+
+      // (b) PERCENT có trần (20% trần 15.000 trên đơn 3 bánh 90.000 = 18.000 -> trần 15.000 -> total 75.000)
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'CAP15K',
+        type: PromotionType.PERCENT,
+        value: 20,
+        maxDiscount: 15000,
+        isActive: true,
+      });
+      const resCap = await service.create(USER_ID, {
+        promotionCode: 'CAP15K',
+        items: [{ productId: mockCake.id, quantity: 3 }],
+      });
+      expect(resCap).toMatchObject({
+        subtotalAmount: 90000,
+        discountAmount: 15000,
+        promotionCode: 'CAP15K',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 75000,
+      });
+
+      // (c) FIXED 20.000 trên đơn 2 bánh (60.000) -> giảm 20.000, total 40.000
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'GIAM20K',
+        type: PromotionType.FIXED,
+        value: 20000,
+        maxDiscount: null,
+        isActive: true,
+      });
+      const resFixed = await service.create(USER_ID, {
+        promotionCode: 'GIAM20K',
+        items: [{ productId: mockCake.id, quantity: 2 }],
+      });
+      expect(resFixed).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 20000,
+        promotionCode: 'GIAM20K',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 40000,
+      });
+
+      // (g) Mức giảm không làm totalAmount dưới 1.000đ: FIXED 50.000 trên đơn 1 bánh 30.000 -> discountAmount = 29.000, totalAmount = 1.000
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'GIAM50K',
+        type: PromotionType.FIXED,
+        value: 50000,
+        maxDiscount: null,
+        isActive: true,
+      });
+      const resFloor = await service.create(USER_ID, {
+        promotionCode: 'GIAM50K',
+        items: [{ productId: mockCake.id, quantity: 1 }],
+      });
+      expect(resFloor).toMatchObject({
+        subtotalAmount: 30000,
+        discountAmount: 29000,
+        promotionCode: 'GIAM50K',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 1000,
+      });
+    });
+
+    it('(e) & (f) kiểm tra mã TRƯỚC khi trừ kho: mã không tồn tại -> 404 "Mã giảm giá không tồn tại"; mã tắt -> 409 "Mã giảm giá đã ngừng áp dụng"; cả hai trường hợp KHÔNG gọi trừ kho và KHÔNG tạo đơn', async () => {
+      // (e) Mã không tồn tại -> 404
+      txMock.promotion.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.create(USER_ID, {
+          promotionCode: 'MA_KHONG_TON_TAI',
+          items: [{ productId: mockCake.id, quantity: 1 }],
+        }),
+      ).rejects.toThrow(
+        new NotFoundException(PROMOTION_CODE_NOT_FOUND_MESSAGE),
+      );
+      expect(txMock.product.updateMany).not.toHaveBeenCalled();
+      expect(txMock.order.create).not.toHaveBeenCalled();
+
+      // (f) Mã isActive = false -> 409
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'TAMNGUNG',
+        type: PromotionType.PERCENT,
+        value: 15,
+        maxDiscount: null,
+        isActive: false,
+      });
+      await expect(
+        service.create(USER_ID, {
+          promotionCode: 'TAMNGUNG',
+          items: [{ productId: mockCake.id, quantity: 1 }],
+        }),
+      ).rejects.toThrow(new ConflictException(PROMOTION_INACTIVE_MESSAGE));
+      expect(txMock.product.updateMany).not.toHaveBeenCalled();
+      expect(txMock.order.create).not.toHaveBeenCalled();
+    });
+
+    it('(h) & (i) 5 trường mới có mặt ở cả 6 endpoint trả đơn và hủy đơn có dùng mã không làm đổi discountAmount hay promotionCode', async () => {
+      const orderWithPromo = {
+        id: '33333333-0000-0000-0000-000000000009',
+        orderNumber: 1009,
+        userId: USER_ID,
+        status: OrderStatus.PENDING,
+        receiveType: ReceiveType.TAKE_AWAY,
+        note: null,
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+        createdAt: new Date('2026-11-05T03:00:00.000Z'),
+        updatedAt: new Date('2026-11-05T03:00:00.000Z'),
+        items: [],
+        payments: [],
+        user: {
+          id: USER_ID,
+          displayName: 'Khách demo',
+          email: 'khach@example.com',
+        },
+      };
+
+      // GET /orders/me
+      prisma.order.findMany.mockResolvedValueOnce([orderWithPromo]);
+      const myOrders = await service.findMyOrders(USER_ID);
+      expect(myOrders[0]).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+
+      // GET /orders/:id
+      prisma.order.findFirst.mockResolvedValueOnce(orderWithPromo);
+      const oneOrder = await service.findOneForUser(USER_ID, orderWithPromo.id);
+      expect(oneOrder).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+
+      // GET /orders (STAFF/ADMIN)
+      prisma.order.findMany.mockResolvedValueOnce([orderWithPromo]);
+      const staffOrders = await service.findAllForStaff();
+      expect(staffOrders[0]).toMatchObject({
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+
+      // PATCH /orders/:id/status
+      prisma.order.findFirst.mockResolvedValueOnce({
+        ...orderWithPromo,
+        status: OrderStatus.PAID,
+      });
+      prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+      const patchedOrder = await service.updateStatus(orderWithPromo.id, {
+        status: OrderStatus.PREPARING,
+      });
+      expect(patchedOrder).toMatchObject({
+        status: OrderStatus.PREPARING,
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+
+      // (i) POST /orders/:id/cancel: hủy đơn có dùng mã không làm đổi discountAmount và promotionCode
+      prisma.order.findFirst.mockResolvedValueOnce(orderWithPromo);
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 1 });
+      const cancelledOrder = await service.cancelForUser(
+        USER_ID,
+        orderWithPromo.id,
+      );
+      expect(txMock.order.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: orderWithPromo.id,
+          status: OrderStatus.PENDING,
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+        },
+      });
+      expect(cancelledOrder).toMatchObject({
+        status: OrderStatus.CANCELLED,
+        subtotalAmount: 60000,
+        discountAmount: 6000,
+        promotionCode: 'BREW10',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 54000,
+      });
+    });
+  });
+
+  describe('15. VIỆC 9 - POST /orders dùng điểm (hợp đồng mục 0.10, 5.2)', () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    });
+
+    it('(a) không gửi usePoints hoặc usePoints = false: pointsUsed = 0, điểm không đổi, không có dòng REDEEM', async () => {
+      // Không gửi usePoints
+      const resOmitted = await service.create(USER_ID, {
+        items: [{ productId: mockCake.id, quantity: 2 }],
+      });
+      expect(resOmitted.pointsUsed).toBe(0);
+      expect(resOmitted.pointsEarned).toBe(0);
+      expect(resOmitted.totalAmount).toBe(60000);
+      expect(txMock.user.findUnique).not.toHaveBeenCalled();
+      expect(txMock.user.updateMany).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+
+      // usePoints = false
+      const resFalse = await service.create(USER_ID, {
+        usePoints: false,
+        items: [{ productId: mockCake.id, quantity: 2 }],
+      });
+      expect(resFalse.pointsUsed).toBe(0);
+      expect(resFalse.pointsEarned).toBe(0);
+      expect(resFalse.totalAmount).toBe(60000);
+      expect(txMock.user.findUnique).not.toHaveBeenCalled();
+      expect(txMock.user.updateMany).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(b) ví dụ hợp đồng: subtotal 80.000, mã FIXED 10.000, khách có 10 điểm, usePoints = true -> pointsUsed = 10, totalAmount = 60.000, trừ điểm có điều kiện, có đúng 1 dòng REDEEM points = -10 gắn đúng orderId', async () => {
+      // 1 ly Trà sữa size M có 1 topping 5.000 (35.000 + 6.000 + 5.000 = 46.000) -> ta dùng mock sản phẩm 80.000 cho gọn
+      const mockProduct80k = {
+        id: '11111111-0000-0000-0000-000000000080',
+        name: 'Combo Đặc Biệt 80k',
+        category: Category.COFFEE,
+        basePrice: 80000,
+        stock: 20,
+      };
+      prisma.product.findMany.mockResolvedValueOnce([mockProduct80k]);
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'GIAM10K',
+        type: PromotionType.FIXED,
+        value: 10000,
+        maxDiscount: null,
+        isActive: true,
+      });
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 10 });
+
+      const result = await service.create(USER_ID, {
+        promotionCode: 'GIAM10K',
+        usePoints: true,
+        items: [{ productId: mockProduct80k.id, quantity: 1 }],
+      });
+
+      expect(result).toMatchObject({
+        id: '33333333-0000-0000-0000-000000000001',
+        subtotalAmount: 80000,
+        discountAmount: 10000,
+        promotionCode: 'GIAM10K',
+        pointsUsed: 10,
+        pointsEarned: 0,
+        totalAmount: 60000,
+      });
+
+      expect(txMock.user.findUnique).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        select: { loyaltyPoints: true },
+      });
+      expect(txMock.user.updateMany).toHaveBeenCalledTimes(1);
+      expect(txMock.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: USER_ID,
+          loyaltyPoints: { gte: 10 },
+        },
+        data: {
+          loyaltyPoints: { decrement: 10 },
+        },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledTimes(1);
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledWith({
+        data: {
+          userId: USER_ID,
+          orderId: '33333333-0000-0000-0000-000000000001',
+          type: LoyaltyType.REDEEM,
+          points: -10,
+        },
+      });
+    });
+
+    it('(c) điểm nhiều hơn mức cho phép: khách có 100 điểm, subtotal 30.000, không mã -> pointsUsed = 29, totalAmount = 1.000, trừ đúng 29 điểm (còn 71)', async () => {
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 100 });
+
+      const result = await service.create(USER_ID, {
+        usePoints: true,
+        items: [{ productId: mockCake.id, quantity: 1 }],
+      });
+
+      expect(result).toMatchObject({
+        subtotalAmount: 30000,
+        discountAmount: 0,
+        promotionCode: null,
+        pointsUsed: 29,
+        pointsEarned: 0,
+        totalAmount: 1000,
+      });
+      expect(txMock.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: USER_ID,
+          loyaltyPoints: { gte: 29 },
+        },
+        data: {
+          loyaltyPoints: { decrement: 29 },
+        },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledWith({
+        data: {
+          userId: USER_ID,
+          orderId: result.id,
+          type: LoyaltyType.REDEEM,
+          points: -29,
+        },
+      });
+    });
+
+    it('(d) có cả mã và điểm: totalAmount không bao giờ dưới 1.000 (kể cả khi mã đã giảm sát 1.000đ hoặc kết hợp mã + điểm dư)', async () => {
+      // Trường hợp 1: subtotal 30.000, mã FIXED 20.000 -> còn 10.000, khách có 50 điểm -> chỉ dùng 9 điểm, totalAmount = 1.000
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'GIAM20K',
+        type: PromotionType.FIXED,
+        value: 20000,
+        maxDiscount: null,
+        isActive: true,
+      });
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 50 });
+
+      const res1 = await service.create(USER_ID, {
+        promotionCode: 'GIAM20K',
+        usePoints: true,
+        items: [{ productId: mockCake.id, quantity: 1 }],
+      });
+
+      expect(res1).toMatchObject({
+        subtotalAmount: 30000,
+        discountAmount: 20000,
+        promotionCode: 'GIAM20K',
+        pointsUsed: 9,
+        pointsEarned: 0,
+        totalAmount: 1000,
+      });
+      expect(txMock.user.updateMany).toHaveBeenLastCalledWith({
+        where: { id: USER_ID, loyaltyPoints: { gte: 9 } },
+        data: { loyaltyPoints: { decrement: 9 } },
+      });
+
+      // Trường hợp 2: subtotal 30.000, mã FIXED 50.000 -> discountAmount = 29.000, khách có 50 điểm -> pointsUsed = 0, totalAmount = 1.000, không ghi REDEEM
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.promotion.findUnique.mockResolvedValueOnce({
+        code: 'GIAM50K',
+        type: PromotionType.FIXED,
+        value: 50000,
+        maxDiscount: null,
+        isActive: true,
+      });
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 50 });
+      txMock.user.updateMany.mockClear();
+      txMock.loyaltyTransaction.create.mockClear();
+
+      const res2 = await service.create(USER_ID, {
+        promotionCode: 'GIAM50K',
+        usePoints: true,
+        items: [{ productId: mockCake.id, quantity: 1 }],
+      });
+
+      expect(res2).toMatchObject({
+        subtotalAmount: 30000,
+        discountAmount: 29000,
+        promotionCode: 'GIAM50K',
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 1000,
+      });
+      expect(txMock.user.updateMany).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(e) usePoints = true nhưng khách có 0 điểm: pointsUsed = 0, không có dòng REDEEM, đặt đơn thành công', async () => {
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 0 });
+
+      const result = await service.create(USER_ID, {
+        usePoints: true,
+        items: [{ productId: mockCake.id, quantity: 1 }],
+      });
+
+      expect(result).toMatchObject({
+        subtotalAmount: 30000,
+        discountAmount: 0,
+        pointsUsed: 0,
+        pointsEarned: 0,
+        totalAmount: 30000,
+      });
+      expect(txMock.user.findUnique).toHaveBeenCalledTimes(1);
+      expect(txMock.user.updateMany).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+      expect(txMock.order.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('(f) tranh chấp điểm: câu cập nhật có điều kiện trả 0 dòng -> 409 "Số điểm không đủ, vui lòng thử lại", không có đơn, không có dòng REDEEM', async () => {
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.user.findUnique.mockResolvedValueOnce({ loyaltyPoints: 15 });
+      txMock.user.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        service.create(USER_ID, {
+          usePoints: true,
+          items: [{ productId: mockCake.id, quantity: 1 }],
+        }),
+      ).rejects.toThrow(new ConflictException(INSUFFICIENT_POINTS_MESSAGE));
+
+      expect(txMock.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: USER_ID,
+          loyaltyPoints: { gte: 15 },
+        },
+        data: {
+          loyaltyPoints: { decrement: 15 },
+        },
+      });
+      expect(txMock.order.create).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(g) thiếu hàng (409 kho) thì điểm KHÔNG bị trừ và không ghi dòng REDEEM', async () => {
+      prisma.product.findMany.mockResolvedValueOnce([mockCake]);
+      txMock.product.updateMany.mockResolvedValueOnce({ count: 0 });
+      txMock.product.findMany.mockResolvedValueOnce([
+        { id: mockCake.id, name: mockCake.name, stock: 0 },
+      ]);
+
+      await expect(
+        service.create(USER_ID, {
+          usePoints: true,
+          items: [{ productId: mockCake.id, quantity: 1 }],
+        }),
+      ).rejects.toThrow(ConflictException);
+
+      expect(txMock.user.findUnique).not.toHaveBeenCalled();
+      expect(txMock.user.updateMany).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(h) usePoints không phải đúng/sai bị 400 với message là mảng chuỗi tiếng Anh', async () => {
+      const invalidValues = ['true', 'false', 1, 0, null, {}, []];
+
+      for (const badVal of invalidValues) {
+        let caught: unknown;
+        try {
+          const transformed = (await pipe.transform(
+            {
+              usePoints: badVal,
+              items: [{ productId: mockCake.id, quantity: 1 }],
+            },
+            { type: 'body', metatype: CreateOrderDto },
+          )) as CreateOrderDto;
+          await service.create(USER_ID, transformed);
+        } catch (err) {
+          caught = err;
+        }
+
+        expect(caught).toBeInstanceOf(BadRequestException);
+        const body = (caught as BadRequestException).getResponse() as {
+          statusCode: number;
+          message: unknown;
+        };
+        expect(body.statusCode).toBe(400);
+        expect(Array.isArray(body.message)).toBe(true);
+      }
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('(i) GET /orders/me và GET /orders/:id trả pointsUsed đúng', async () => {
+      const orderWithPoints = {
+        id: '33333333-0000-0000-0000-000000000019',
+        orderNumber: 1019,
+        userId: USER_ID,
+        status: OrderStatus.PENDING,
+        receiveType: ReceiveType.AT_COUNTER,
+        note: null,
+        subtotalAmount: 80000,
+        discountAmount: 10000,
+        promotionCode: 'GIAM10K',
+        pointsUsed: 10,
+        pointsEarned: 0,
+        totalAmount: 60000,
+        createdAt: new Date('2026-11-05T03:00:00.000Z'),
+        updatedAt: new Date('2026-11-05T03:00:00.000Z'),
+        items: [],
+        payments: [],
+      };
+
+      prisma.order.findMany.mockResolvedValueOnce([orderWithPoints]);
+      const myOrders = await service.findMyOrders(USER_ID);
+      expect(myOrders[0]).toMatchObject({
+        id: orderWithPoints.id,
+        pointsUsed: 10,
+        pointsEarned: 0,
+        totalAmount: 60000,
+      });
+
+      prisma.order.findFirst.mockResolvedValueOnce(orderWithPoints);
+      const detail = await service.findOneForUser(USER_ID, orderWithPoints.id);
+      expect(detail).toMatchObject({
+        id: orderWithPoints.id,
+        pointsUsed: 10,
+        pointsEarned: 0,
+        totalAmount: 60000,
+      });
+    });
+  });
+
+  describe('16. VIỆC 11 - Bổ sung phần điểm cho hàm hủy dùng chung (hợp đồng mục 5.9 bước 3 và 4, 0.4, 0.10, 11.8)', () => {
+    const ORDER_ID = '33333333-0000-0000-0000-000000000011';
+    const CUSTOMER_ID = '44444444-0000-0000-0000-000000000001';
+
+    const buildCancelableOrder = (
+      overrides: {
+        status?: OrderStatus;
+        userId?: string;
+        pointsUsed?: number;
+        pointsEarned?: number;
+        subtotalAmount?: number;
+        totalAmount?: number;
+      } = {},
+    ) => ({
+      id: ORDER_ID,
+      orderNumber: 1011,
+      userId: overrides.userId ?? CUSTOMER_ID,
+      status: overrides.status ?? OrderStatus.PENDING,
+      receiveType: ReceiveType.TAKE_AWAY,
+      note: null,
+      subtotalAmount: overrides.subtotalAmount ?? 70000,
+      discountAmount: 0,
+      promotionCode: null,
+      pointsUsed: overrides.pointsUsed ?? 0,
+      pointsEarned: overrides.pointsEarned ?? 0,
+      totalAmount: overrides.totalAmount ?? 70000,
+      createdAt: new Date('2026-11-05T03:00:00.000Z'),
+      updatedAt: new Date('2026-11-05T03:00:00.000Z'),
+      user: {
+        id: overrides.userId ?? CUSTOMER_ID,
+        displayName: 'Khách demo',
+        email: 'khach@example.com',
+      },
+      items: [
+        {
+          id: '88888888-0000-0000-0000-000000000011',
+          orderId: ORDER_ID,
+          productId: mockMilkTea.id,
+          productName: mockMilkTea.name,
+          size: Size.S,
+          sugarLevel: SugarLevel.P100,
+          iceLevel: IceLevel.NORMAL,
+          quantity: 2,
+          unitPrice: 35000,
+          lineTotal: 70000,
+          note: null,
+          toppings: [],
+        },
+      ],
+    });
+
+    it('(a) hủy đơn PENDING có dùng điểm (pointsUsed = 10): điểm khách tăng 10, có đúng 1 dòng REFUND (+10), không có dòng REVOKE', async () => {
+      const pendingWithPoints = buildCancelableOrder({
+        status: OrderStatus.PENDING,
+        pointsUsed: 10,
+        pointsEarned: 0,
+        subtotalAmount: 70000,
+        totalAmount: 60000,
+      });
+      prisma.order.findFirst.mockResolvedValueOnce(pendingWithPoints);
+
+      const res = await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+
+      expect(res.status).toBe(OrderStatus.CANCELLED);
+      expect(res.pointsUsed).toBe(10);
+      expect(res.pointsEarned).toBe(0);
+
+      expect(txMock.user.update).toHaveBeenCalledTimes(1);
+      expect(txMock.user.update).toHaveBeenCalledWith({
+        where: { id: CUSTOMER_ID },
+        data: { loyaltyPoints: { increment: 10 } },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledTimes(1);
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledWith({
+        data: {
+          userId: CUSTOMER_ID,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REFUND,
+          points: 10,
+        },
+      });
+      expect(txMock.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('(b) hủy đơn PAID có pointsUsed = 10 và pointsEarned = 6: điểm tăng 10 (REFUND) TRƯỚC rồi giảm 6 (REVOKE), có 1 dòng REFUND (+10) và 1 dòng REVOKE (-6), giữ nguyên pointsUsed/pointsEarned', async () => {
+      const callOrder: string[] = [];
+      txMock.user.update.mockImplementationOnce(() => {
+        callOrder.push('user.increment.refund');
+        return Promise.resolve({ id: CUSTOMER_ID, loyaltyPoints: 50 });
+      });
+      txMock.loyaltyTransaction.create.mockImplementation(
+        ({ data }: { data: { type: LoyaltyType } }) => {
+          callOrder.push(`tx.${data.type}`);
+          return Promise.resolve({ id: 'tx-id' });
+        },
+      );
+      txMock.$queryRaw.mockImplementationOnce(() => {
+        callOrder.push('user.decrement.revoke');
+        return Promise.resolve([{ revoked: 6 }]);
+      });
+
+      const paidOrder = buildCancelableOrder({
+        status: OrderStatus.PAID,
+        pointsUsed: 10,
+        pointsEarned: 6,
+        subtotalAmount: 70000,
+        totalAmount: 60000,
+      });
+      prisma.order.findFirst.mockResolvedValueOnce(paidOrder);
+
+      const res = await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+
+      expect(res.status).toBe(OrderStatus.CANCELLED);
+      expect(res.pointsUsed).toBe(10);
+      expect(res.pointsEarned).toBe(6);
+
+      // Chứng minh thứ tự: hoàn điểm (REFUND) TRƯỚC rồi mới thu hồi (REVOKE)
+      expect(callOrder).toEqual([
+        'user.increment.refund',
+        'tx.REFUND',
+        'user.decrement.revoke',
+        'tx.REVOKE',
+      ]);
+
+      expect(txMock.user.update).toHaveBeenCalledWith({
+        where: { id: CUSTOMER_ID },
+        data: { loyaltyPoints: { increment: 10 } },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledTimes(2);
+      expect(txMock.loyaltyTransaction.create).toHaveBeenNthCalledWith(1, {
+        data: {
+          userId: CUSTOMER_ID,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REFUND,
+          points: 10,
+        },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenNthCalledWith(2, {
+        data: {
+          userId: CUSTOMER_ID,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REVOKE,
+          points: -6,
+        },
+      });
+    });
+
+    it('(c) thu hồi chỉ tới 0 khi điểm đã bị tiêu: đơn PAID có pointsEarned = 6 nhưng khách chỉ còn 2 điểm và pointsUsed = 0 -> REVOKE -2; nếu khách còn 0 điểm -> không có dòng REVOKE', async () => {
+      // Trường hợp 1: khách còn 2 điểm -> thu hồi 2 điểm, ghi REVOKE -2
+      txMock.$queryRaw.mockResolvedValueOnce([{ revoked: 2 }]);
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PAID,
+          pointsUsed: 0,
+          pointsEarned: 6,
+        }),
+      );
+
+      await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+
+      expect(txMock.user.update).not.toHaveBeenCalled();
+      expect(txMock.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledTimes(1);
+      expect(txMock.loyaltyTransaction.create).toHaveBeenCalledWith({
+        data: {
+          userId: CUSTOMER_ID,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REVOKE,
+          points: -2,
+        },
+      });
+
+      // Trường hợp 2: khách còn 0 điểm -> số thu hồi = 0 -> KHÔNG ghi dòng REVOKE nào
+      txMock.$queryRaw.mockClear();
+      txMock.loyaltyTransaction.create.mockClear();
+      txMock.$queryRaw.mockResolvedValueOnce([{ revoked: 0 }]);
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PAID,
+          pointsUsed: 0,
+          pointsEarned: 6,
+        }),
+      );
+
+      await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+
+      expect(txMock.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(d) hủy đơn PAYMENT_FAILED hoặc PENDING không dùng điểm: không có dòng điểm nào', async () => {
+      for (const st of [OrderStatus.PENDING, OrderStatus.PAYMENT_FAILED]) {
+        prisma.order.findFirst.mockResolvedValueOnce(
+          buildCancelableOrder({
+            status: st,
+            pointsUsed: 0,
+            pointsEarned: 0,
+          }),
+        );
+
+        await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+      }
+
+      expect(txMock.user.update).not.toHaveBeenCalled();
+      expect(txMock.$queryRaw).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(e) nhân viên hủy qua PATCH /orders/:id/status: điểm của KHÁCH (chủ đơn order.userId) thay đổi đúng, không phải của nhân viên', async () => {
+      const ownerId = '44444444-0000-0000-0000-000000000099';
+      txMock.$queryRaw.mockResolvedValueOnce([{ revoked: 6 }]);
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          userId: ownerId,
+          status: OrderStatus.PAID,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+
+      const res = await service.updateStatus(ORDER_ID, {
+        status: OrderStatus.CANCELLED,
+      });
+
+      expect(res.status).toBe(OrderStatus.CANCELLED);
+      expect(res.customer.id).toBe(ownerId);
+      expect(txMock.user.update).toHaveBeenCalledWith({
+        where: { id: ownerId },
+        data: { loyaltyPoints: { increment: 10 } },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenNthCalledWith(1, {
+        data: {
+          userId: ownerId,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REFUND,
+          points: 10,
+        },
+      });
+      expect(txMock.loyaltyTransaction.create).toHaveBeenNthCalledWith(2, {
+        data: {
+          userId: ownerId,
+          orderId: ORDER_ID,
+          type: LoyaltyType.REVOKE,
+          points: -6,
+        },
+      });
+    });
+
+    it('(f) & (g) hủy lần hai hoặc hủy đơn PREPARING trả 409, không có dòng điểm mới, điểm không đổi', async () => {
+      // (f) Hủy lần hai (đơn đang CANCELLED)
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.CANCELLED,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+      await expect(
+        service.cancelForUser(CUSTOMER_ID, ORDER_ID),
+      ).rejects.toThrow(new ConflictException(ORDER_CANNOT_CANCEL_MESSAGE));
+
+      // (f) Tranh chấp đồng thời: count = 0 trong transaction
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PAID,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+      txMock.order.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.cancelForUser(CUSTOMER_ID, ORDER_ID),
+      ).rejects.toThrow(new ConflictException(ORDER_STATUS_CHANGED_MESSAGE));
+
+      // (g) Hủy đơn PREPARING
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PREPARING,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+      await expect(
+        service.cancelForUser(CUSTOMER_ID, ORDER_ID),
+      ).rejects.toThrow(new ConflictException(ORDER_CANNOT_CANCEL_MESSAGE));
+
+      expect(txMock.user.update).not.toHaveBeenCalled();
+      expect(txMock.$queryRaw).not.toHaveBeenCalled();
+      expect(txMock.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('(h) đường hủy của khách (POST /orders/:id/cancel) và của nhân viên (PATCH /orders/:id/status) cho cùng kết quả điểm', async () => {
+      // 1. Khách hủy
+      txMock.$queryRaw.mockResolvedValueOnce([{ revoked: 6 }]);
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PAID,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+      await service.cancelForUser(CUSTOMER_ID, ORDER_ID);
+
+      const customerCalls = txMock.loyaltyTransaction.create.mock.calls.map(
+        (c: unknown[]) => c[0],
+      );
+
+      // Reset mocks
+      txMock.user.update.mockClear();
+      txMock.$queryRaw.mockClear();
+      txMock.loyaltyTransaction.create.mockClear();
+
+      // 2. Nhân viên hủy
+      txMock.$queryRaw.mockResolvedValueOnce([{ revoked: 6 }]);
+      prisma.order.findFirst.mockResolvedValueOnce(
+        buildCancelableOrder({
+          status: OrderStatus.PAID,
+          pointsUsed: 10,
+          pointsEarned: 6,
+        }),
+      );
+      await service.updateStatus(ORDER_ID, { status: OrderStatus.CANCELLED });
+
+      const staffCalls = txMock.loyaltyTransaction.create.mock.calls.map(
+        (c: unknown[]) => c[0],
+      );
+
+      expect(customerCalls).toEqual(staffCalls);
+      expect(customerCalls).toHaveLength(2);
     });
   });
 });
