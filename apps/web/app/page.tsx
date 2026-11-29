@@ -8,6 +8,7 @@ import {
   PRODUCTS_INVALIDATED_EVENT,
 } from '../services/api';
 import ProductCard from './components/ProductCard';
+import HomeCarousel from './components/HomeCarousel';
 import { SearchIcon } from './components/Icons';
 
 interface CategoryTab {
@@ -137,6 +138,9 @@ export default function MenuPage() {
           </p>
         </div>
       </section>
+
+      {/* Carousel giới thiệu, món nổi bật và ưu đãi */}
+      <HomeCarousel />
 
       {/* Thanh lọc danh mục và Ô tìm kiếm */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-cream p-3.5 sm:p-4 rounded-card border border-tan/60 shadow-soft">
