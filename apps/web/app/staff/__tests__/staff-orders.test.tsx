@@ -12,6 +12,7 @@ import {
 } from '../../../utils/auth';
 import { resetRedirectFlag } from '../../../services/auth';
 import StaffOrdersPage from '../page';
+import StaffShell from '../components/StaffShell';
 import {
   getStaffOrderActionStates,
   getStaffOrderPaymentSummary,
@@ -869,6 +870,146 @@ describe('Dòng 26 - Chi tiết tóm tiền, mã giảm giá và điểm ở /st
     expect(within(legacySummary).queryByText('Điểm đã dùng')).not.toBeInTheDocument();
     expect(within(legacySummary).getByText('0 điểm')).toBeInTheDocument();
     expect(within(legacySummary).getAllByText('60.000đ')).toHaveLength(2);
+  });
+});
+
+describe('Dòng 34 - In phiếu pha chế ở /staff', () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = process.env;
+  const originalPrint = window.print;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    resetRedirectFlag();
+    resetMockStaffOrders();
+    process.env = { ...originalEnv };
+    process.env.NEXT_PUBLIC_USE_MOCK = 'false';
+    delete process.env.NEXT_PUBLIC_USE_MOCK_ORDERS;
+    delete process.env.NEXT_PUBLIC_USE_MOCK_STAFF_ORDERS;
+    process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001';
+    window.print = vi.fn();
+    setStaffAuthSession('STAFF');
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    process.env = originalEnv;
+    window.print = originalPrint;
+  });
+
+  it('1. Bấm "In phiếu" ở chi tiết đơn gọi window.print và chỉ in đúng 1 phiếu đầy đủ dữ liệu thật, không giá, không tên/email khách', async () => {
+    const user = userEvent.setup();
+    const orders = cloneSeedOrders();
+    const fetchMock = vi.fn().mockResolvedValueOnce(mockJsonResponse(200, orders));
+    globalThis.fetch = fetchMock;
+
+    renderStaffOrdersPage();
+
+    // Trước khi mở chi tiết không có phiếu nào trong DOM
+    expect(screen.queryByTestId(/^staff-brew-ticket-/)).not.toBeInTheDocument();
+
+    const row2007 = await screen.findByTestId('staff-order-row-2007');
+    await user.click(row2007);
+
+    const detailPanel = await screen.findByTestId('staff-order-detail-2007');
+    const printBtn = within(detailPanel).getByRole('button', { name: 'In phiếu' });
+    expect(printBtn).toBeEnabled();
+
+    await user.click(printBtn);
+
+    expect(window.print).toHaveBeenCalledTimes(1);
+    // Không gọi thêm GET /orders/:id
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Chỉ có đúng 1 phiếu pha chế của đơn đang mở
+    const tickets = screen.getAllByTestId(/^staff-brew-ticket-/);
+    expect(tickets).toHaveLength(1);
+
+    const ticket = screen.getByTestId('staff-brew-ticket-2007');
+    expect(ticket).toHaveClass('hidden', 'print:block');
+    expect(screen.getByRole('region', { name: 'Đơn hàng' })).toHaveClass('print:hidden');
+
+    // Có mã đơn, giờ đặt, hình thức nhận, ghi chú đơn
+    expect(within(ticket).getByText('Phiếu pha chế')).toBeInTheDocument();
+    expect(within(ticket).getByText('Đơn #2007')).toBeInTheDocument();
+    expect(within(ticket).getByText(/15\/11\/2026 15:15/)).toBeInTheDocument();
+    expect(within(ticket).getByText('Mang đi')).toBeInTheDocument();
+    expect(within(ticket).getByText(/Cho xin thêm quai xách giấy/)).toBeInTheDocument();
+
+    // Món nước: tên, số lượng, size không kèm giá, đường, đá, topping không kèm giá, ghi chú món
+    expect(within(ticket).getByText('Trà sữa truyền thống')).toBeInTheDocument();
+    expect(within(ticket).getByText('x2')).toBeInTheDocument();
+    expect(within(ticket).getByText('Size M • Đường 70% • Đá vừa')).toBeInTheDocument();
+    expect(within(ticket).getByText('Topping: Trân châu đen, Pudding')).toBeInTheDocument();
+    expect(within(ticket).getByText('Ghi chú món: Ít ngọt vừa phải')).toBeInTheDocument();
+
+    // Món bánh: size/đường/đá là null nên không in chữ "null", vẫn in tên, số lượng, ghi chú món
+    expect(within(ticket).getByText('Bánh Croissant')).toBeInTheDocument();
+    expect(within(ticket).getByText('x1')).toBeInTheDocument();
+    expect(within(ticket).getByText('Ghi chú món: Hâm nóng giúp mình')).toBeInTheDocument();
+    expect(ticket.textContent).not.toMatch(/\bnull\b/i);
+
+    // Không in giá tiền (của đơn, món, size hay topping) và không in thông tin cá nhân khách
+    expect(ticket.textContent).not.toMatch(/136\.000|106\.000|53\.000|30\.000|6\.000|5\.000|7\.000|\d[\d.]*\s*đ\b|\(\+/i);
+    expect(ticket.textContent).not.toContain('Nguyễn Văn An');
+    expect(ticket.textContent).not.toContain('nguyenan@gmail.com');
+
+    // Khi mở sang đơn khác, chỉ còn phiếu của đơn mới mở
+    await user.click(screen.getByTestId('staff-order-row-2008'));
+    expect(screen.queryByTestId('staff-brew-ticket-2007')).not.toBeInTheDocument();
+    const ticket2008 = await screen.findByTestId('staff-brew-ticket-2008');
+    expect(within(ticket2008).getByText('Đơn #2008')).toBeInTheDocument();
+    expect(within(ticket2008).getByText('Size M • Đường 50% • Ít đá')).toBeInTheDocument();
+
+    // Khi thu gọn chi tiết thì ẩn phiếu luôn
+    await user.click(
+      within(screen.getByTestId('staff-order-row-2008')).getByRole('button', { name: 'Thu gọn' })
+    );
+    expect(screen.queryByTestId(/^staff-brew-ticket-/)).not.toBeInTheDocument();
+  });
+
+  it('2. Vai trò ADMIN và chế độ dữ liệu giả NEXT_PUBLIC_USE_MOCK=true đều bấm "In phiếu" gọi window.print', async () => {
+    const user = userEvent.setup();
+    process.env.NEXT_PUBLIC_USE_MOCK = 'true';
+    process.env.NEXT_PUBLIC_USE_MOCK_STAFF_ORDERS = 'true';
+    globalThis.fetch = vi.fn();
+    setStaffAuthSession('ADMIN');
+
+    renderStaffOrdersPage();
+
+    const row = await screen.findByTestId('staff-order-row-2007');
+    await user.click(within(row).getByRole('button', { name: 'Chi tiết' }));
+
+    const detailPanel = await screen.findByTestId('staff-order-detail-2007');
+    await user.click(within(detailPanel).getByRole('button', { name: 'In phiếu' }));
+
+    expect(window.print).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('staff-brew-ticket-2007')).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('3. Khung StaffShell ẩn thanh điều hướng và thanh header khi in (@media print / print:hidden)', async () => {
+    const orders = cloneSeedOrders();
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(mockJsonResponse(200, orders));
+
+    const { container } = render(
+      <AuthProvider>
+        <StaffShell>
+          <StaffOrdersPage />
+        </StaffShell>
+      </AuthProvider>
+    );
+
+    await screen.findByTestId('staff-order-row-2007');
+
+    const sidebar = container.querySelector('aside');
+    const topHeader = container.querySelector('header');
+    const mainArea = container.querySelector('main');
+
+    expect(sidebar).toHaveClass('print:hidden');
+    expect(topHeader).toHaveClass('print:hidden');
+    expect(mainArea).toHaveClass('print:p-0');
   });
 });
 

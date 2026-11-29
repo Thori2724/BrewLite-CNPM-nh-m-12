@@ -50,3 +50,20 @@
     color: var(--color-kombu);
   }
 }
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  [role="dialog"],
+  [data-testid="account-locked-notice"] {
+    display: none !important;
+  }
+}

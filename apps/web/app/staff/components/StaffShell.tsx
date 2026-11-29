@@ -88,9 +88,9 @@ function StaffShellInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-bone text-noir">
+    <div className="min-h-screen flex bg-bone text-noir print:block print:min-h-0 print:bg-white">
       {/* Thanh điều hướng bên trái tối ưu cho máy tính */}
-      <aside className="w-64 shrink-0 bg-kombu text-bone border-r border-moss/30 flex flex-col">
+      <aside className="w-64 shrink-0 bg-kombu text-bone border-r border-moss/30 flex flex-col print:hidden">
         <div className="h-20 px-6 flex items-center gap-3 border-b border-moss/30">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-bone text-kombu">
             <CoffeeIcon className="size-5" />
@@ -136,7 +136,7 @@ function StaffShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Vùng nội dung chính bên phải */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-20 bg-cream border-b border-tan/70 px-8 flex items-center justify-between gap-6">
+        <header className="h-20 bg-cream border-b border-tan/70 px-8 flex items-center justify-between gap-6 print:hidden">
           <div className="flex items-center gap-4">
             <span className="text-sm font-semibold text-noir/70">
               Hệ thống quản lý quầy BrewLite
@@ -208,8 +208,8 @@ function StaffShellInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-8">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 p-8 print:p-0">
+          <div className="max-w-7xl mx-auto print:max-w-none">
             <StaffShellContext.Provider
               value={{
                 role: activeUser?.role ?? null,

@@ -14,6 +14,7 @@ import {
 } from '../../../services/order-contract';
 import { clearAuthSession, loadAuthSession, notifyAccountLocked } from '../../../utils/auth';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import StaffBrewTicket from './StaffBrewTicket';
 import {
   canStaffCancelOrder,
   fetchStaffOrders,
@@ -305,8 +306,18 @@ export default function StaffOrdersView() {
     }
   };
 
+  const expandedOrder =
+    orders.find((order) => order.id === expandedOrderId) ?? null;
+
+  const handlePrintTicket = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
+
   return (
-    <section aria-labelledby="staff-orders-heading" className="space-y-6">
+    <>
+      <section aria-labelledby="staff-orders-heading" className="space-y-6 print:hidden">
       {/* Đầu trang & Bộ lọc trạng thái */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-tan/70 pb-5">
         <div>
@@ -642,11 +653,21 @@ export default function StaffOrdersView() {
                                     </span>
                                   )}
                                 </div>
-                                {nextStatus && (
-                                  <span className="font-semibold text-kombu">
-                                    Bước tiếp theo: {ORDER_STATUS_LABELS[nextStatus]}
-                                  </span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-3">
+                                  {nextStatus && (
+                                    <span className="font-semibold text-kombu">
+                                      Bước tiếp theo: {ORDER_STATUS_LABELS[nextStatus]}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={handlePrintTicket}
+                                    className="inline-flex items-center gap-1.5 rounded-control border border-kombu/40 bg-bone/80 hover:bg-tan/50 px-3 py-1.5 text-xs font-semibold text-kombu transition cursor-pointer print:hidden"
+                                  >
+                                    <span aria-hidden="true">🖨</span>
+                                    <span>In phiếu</span>
+                                  </button>
+                                </div>
                               </div>
 
                               {order.note && (
@@ -823,6 +844,8 @@ export default function StaffOrdersView() {
           </p>
         )}
       </ConfirmDialog>
-    </section>
+      </section>
+      {expandedOrder && <StaffBrewTicket order={expandedOrder} />}
+    </>
   );
 }
