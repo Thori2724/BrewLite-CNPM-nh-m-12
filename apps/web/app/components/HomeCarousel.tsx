@@ -1,10 +1,32 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { CoffeeIcon } from './Icons';
+import type { Product } from '../../services/api';
+
+interface StaticSlideImage {
+  src: string;
+  alt: string;
+}
+
+/**
+ * Ảnh cứng cho slide 1 (giới thiệu) và slide 3 (khuyến mãi),
+ * lấy từ nguồn images.unsplash.com đang dùng trong dự án và khác ảnh các món nổi bật ở slide 2.
+ */
+const SLIDE_IMAGES: Record<'about' | 'promo', StaticSlideImage> = {
+  about: {
+    src: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=500',
+    alt: 'Ly cà phê sữa đá thơm mát tại BrewLite',
+  },
+  promo: {
+    src: 'https://images.unsplash.com/photo-1712056407267-1a38c7024a8f?w=500',
+    alt: 'Ly trà chanh mật ong mát lạnh ưu đãi mã BREW10',
+  },
+};
+
+const MAX_FEATURED_IMAGES = 4;
 
 interface CarouselSlide {
-  id: string;
+  id: 'about' | 'featured' | 'promo';
   badge: string;
   title: string;
   description: string;
@@ -45,9 +67,46 @@ const SLIDES: readonly CarouselSlide[] = [
 const SLIDE_TITLE_CLASS =
   'font-display text-lg sm:text-2xl font-bold leading-snug sm:leading-tight tracking-tight text-bone';
 
-export default function HomeCarousel() {
+function selectFeaturedProducts(products: readonly Product[]): Product[] {
+  const excludedUrls = new Set<string>([SLIDE_IMAGES.about.src, SLIDE_IMAGES.promo.src]);
+  const seenUrls = new Set<string>();
+  const inStock: Product[] = [];
+  const outOfStock: Product[] = [];
+
+  for (const product of products) {
+    const trimmedUrl = typeof product.imageUrl === 'string' ? product.imageUrl.trim() : '';
+    if (!trimmedUrl || excludedUrls.has(trimmedUrl) || seenUrls.has(trimmedUrl)) {
+      continue;
+    }
+    seenUrls.add(trimmedUrl);
+
+    if (product.stock > 0) {
+      inStock.push(product);
+    } else {
+      outOfStock.push(product);
+    }
+  }
+
+  return [...inStock, ...outOfStock].slice(0, MAX_FEATURED_IMAGES);
+}
+
+interface HomeCarouselProps {
+  products?: Product[];
+}
+
+export default function HomeCarousel({ products = [] }: HomeCarouselProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  const markImageFailed = (key: string) => {
+    setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
+
+  const featuredProducts = selectFeaturedProducts(products);
+  const visibleFeaturedProducts = featuredProducts.filter(
+    (product) => !failedImages[`featured:${product.id}:${product.imageUrl}`]
+  );
 
   const goToSlide = (index: number) => {
     const normalizedIndex = (index + SLIDES.length) % SLIDES.length;
@@ -82,61 +141,128 @@ export default function HomeCarousel() {
         onScroll={handleScroll}
         className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
-        {SLIDES.map((slide, index) => (
-          <article
-            key={slide.id}
-            data-testid={`carousel-slide-${slide.id}`}
-            className="w-full shrink-0 snap-start bg-gradient-to-br from-kombu to-kombu/90 text-bone px-4 py-4 sm:px-8 sm:py-5 flex flex-col justify-center min-h-[144px] sm:min-h-[156px]"
-          >
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
-              <div className="max-w-2xl space-y-1.5">
-                <span className="inline-block rounded-full border border-tan/30 bg-bone/15 px-3 py-0.5 text-[11px] sm:text-xs font-bold tracking-wider text-tan">
-                  {slide.badge}
-                </span>
-                {index === 0 ? (
-                  <h1 className={SLIDE_TITLE_CLASS}>{slide.title}</h1>
-                ) : (
-                  <h2 className={SLIDE_TITLE_CLASS}>{slide.title}</h2>
-                )}
-                <p className="text-xs sm:text-sm leading-relaxed text-bone/85">
-                  {slide.description}
-                </p>
-              </div>
+        {SLIDES.map((slide, index) => {
+          const staticImage =
+            slide.id === 'about'
+              ? SLIDE_IMAGES.about
+              : slide.id === 'promo'
+                ? SLIDE_IMAGES.promo
+                : null;
+          const staticImageKey = staticImage ? `slide:${slide.id}:${staticImage.src}` : '';
+          const showStaticImage = Boolean(staticImage && !failedImages[staticImageKey]);
+          const showFeaturedImages =
+            slide.id === 'featured' && visibleFeaturedProducts.length > 0;
+          const hasVisualBackdrop = showStaticImage || showFeaturedImages;
 
-              {slide.id === 'about' && (
+          return (
+            <article
+              key={slide.id}
+              data-testid={`carousel-slide-${slide.id}`}
+              className="relative overflow-hidden w-full shrink-0 snap-start bg-gradient-to-br from-kombu to-kombu/90 text-bone px-4 py-4 sm:px-8 sm:py-5 flex flex-col justify-center min-h-[144px] sm:min-h-[156px]"
+            >
+              {/* Ảnh slide 1 và slide 3: nền mờ trên điện thoại, ảnh bên phải mờ dần vào nền xanh trên máy tính */}
+              {showStaticImage && staticImage && (
+                <div className="pointer-events-none absolute inset-0 md:left-auto md:right-0 md:w-[46%] lg:w-[44%]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Dùng thẻ img thuần đồng bộ với ProductCard */}
+                  <img
+                    src={staticImage.src}
+                    alt={staticImage.alt}
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    onError={() => markImageFailed(staticImageKey)}
+                    className="h-full w-full object-cover blur-[2px] opacity-45 md:blur-none md:opacity-90 md:[mask-image:linear-gradient(to_right,transparent_0%,black_38%)]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-kombu/75 md:bg-transparent md:bg-gradient-to-r md:from-kombu md:via-kombu/50 md:to-transparent"
+                  />
+                </div>
+              )}
+
+              {/* Ảnh slide 2: cụm 3-4 món nổi bật bo góc khi có dữ liệu */}
+              {showFeaturedImages && (
+                <div className="pointer-events-none absolute inset-0 md:left-auto md:right-0 md:w-[44%] lg:w-[40%] md:py-3 md:pr-5 md:pl-4">
+                  <div
+                    className={`grid h-full w-full overflow-hidden gap-1.5 md:gap-2 p-2 md:p-0 ${
+                      visibleFeaturedProducts.length === 1
+                        ? 'grid-cols-1'
+                        : visibleFeaturedProducts.length >= 3
+                          ? 'grid-cols-2 grid-rows-2'
+                          : 'grid-cols-2'
+                    }`}
+                  >
+                    {visibleFeaturedProducts.map((product, productIdx) => {
+                      const featuredKey = `featured:${product.id}:${product.imageUrl}`;
+                      return (
+                        <div
+                          key={product.id}
+                          className={`relative min-h-0 min-w-0 overflow-hidden rounded-control border border-tan/25 bg-kombu/40 ${
+                            visibleFeaturedProducts.length === 3 && productIdx === 0
+                              ? 'row-span-2'
+                              : ''
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- Dùng thẻ img thuần đồng bộ với ProductCard */}
+                          <img
+                            src={product.imageUrl}
+                            alt={`Món nổi bật: ${product.name}`}
+                            loading="lazy"
+                            onError={() => markImageFailed(featuredKey)}
+                            className="h-full w-full object-cover blur-[2px] opacity-45 md:blur-none md:opacity-95"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-kombu/75 md:bg-transparent md:bg-gradient-to-r md:from-kombu md:via-kombu/45 md:to-transparent"
+                  />
+                </div>
+              )}
+
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
                 <div
-                  aria-hidden="true"
-                  className="hidden md:flex size-16 shrink-0 items-center justify-center rounded-full border border-tan/30 bg-bone/10 text-tan"
+                  className={`space-y-1.5 ${
+                    hasVisualBackdrop ? 'md:max-w-[58%] lg:max-w-[60%]' : 'max-w-2xl'
+                  }`}
                 >
-                  <CoffeeIcon className="size-8" />
-                </div>
-              )}
-
-              {slide.sideValue && (
-                <div className="hidden md:block shrink-0 rounded-card border border-tan/35 bg-bone/12 px-4 py-2.5 text-right">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-tan">
-                    {slide.sideLabel}
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-bone">{slide.sideValue}</p>
-                </div>
-              )}
-
-              {slide.promoCode && (
-                <div className="shrink-0 rounded-card border border-tan/35 bg-bone/12 px-4 py-2.5 text-left md:text-right">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-tan">
-                    Mã khuyến mãi
-                  </p>
-                  <p className="mt-0.5 font-display text-lg sm:text-xl font-bold tracking-wider text-bone">
-                    {slide.promoCode}
-                  </p>
-                  {slide.promoDetail && (
-                    <p className="mt-0.5 text-xs text-bone/85">{slide.promoDetail}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-block rounded-full border border-tan/30 bg-bone/15 px-3 py-0.5 text-[11px] sm:text-xs font-bold tracking-wider text-tan">
+                      {slide.badge}
+                    </span>
+                    {slide.promoCode && (
+                      <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-tan/45 bg-bone/15 px-2.5 py-0.5 text-[11px] sm:text-xs">
+                        <span className="font-display font-bold tracking-wider text-bone">
+                          {slide.promoCode}
+                        </span>
+                        {slide.promoDetail && (
+                          <span className="text-tan">· {slide.promoDetail}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {index === 0 ? (
+                    <h1 className={SLIDE_TITLE_CLASS}>{slide.title}</h1>
+                  ) : (
+                    <h2 className={SLIDE_TITLE_CLASS}>{slide.title}</h2>
                   )}
+                  <p className="text-xs sm:text-sm leading-relaxed text-bone/85">
+                    {slide.description}
+                  </p>
                 </div>
-              )}
-            </div>
-          </article>
-        ))}
+
+                {slide.sideValue && !showFeaturedImages && (
+                  <div className="hidden md:block shrink-0 rounded-card border border-tan/35 bg-bone/12 px-4 py-2.5 text-right">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-tan">
+                      {slide.sideLabel}
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-bone">{slide.sideValue}</p>
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       {/* Thanh điều khiển đơn giản: chấm tròn và nút trái/phải */}

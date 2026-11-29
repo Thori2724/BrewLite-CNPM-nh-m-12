@@ -125,7 +125,7 @@ export default function MenuPage() {
   return (
     <div className="space-y-6">
       {/* Banner đầu trang: carousel giới thiệu, món nổi bật và ưu đãi */}
-      <HomeCarousel />
+      <HomeCarousel products={products} />
 
       {/* Tiêu đề nhỏ và thanh lọc danh mục, tìm kiếm */}
       <div className="space-y-3">
