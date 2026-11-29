@@ -773,9 +773,6 @@ function OrderDetailContent() {
                         <span className="font-bold text-noir">
                           {PAYMENT_METHOD_LABELS[payment.method] || payment.method}
                         </span>
-                        <span className="font-mono text-xs text-noir/80 bg-cream px-2 py-0.5 rounded-control border border-tan/60">
-                          •••• {payment.accountLast4}
-                        </span>
                       </div>
                       <div className="text-xs text-noir/60">
                         Thời gian: {formatVietnamDateTime(payment.createdAt)}
