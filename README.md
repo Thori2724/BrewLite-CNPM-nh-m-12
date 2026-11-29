@@ -6,8 +6,8 @@ Giao diện ưu tiên màn hình máy tính, vẫn xem được trên điện th
 
 ---
 
-## 📺 Video Demo Hệ thống (Nghiệm thu Đồ án)
-- **Link Video Demo (Google Drive):** [https://drive.google.com/file/d/1ee_Dqq-_FKyyMiGw4DBG6gHpICcD7xKM/view?usp=sharing](https://drive.google.com/file/d/1ee_Dqq-_FKyyMiGw4DBG6gHpICcD7xKM/view?usp=sharing)
+##  Video Demo Hệ thống (Nghiệm thu Đồ án)
+- **Link Video Demo (Google Drive):** https://drive.google.com/file/d/1nmZyn2jkyCzVCxV1KRxB-k9n7fhn6Dyp/view?usp=sharing
 - **Nội dung trình diễn trọn vẹn 3 vai trò:**
   - **Khách hàng (Customer):** Xem menu, lọc/tìm kiếm, tùy chọn size/đường/đá/topping, giỏ hàng, đặt hàng, quét mã QR thanh toán mô phỏng (ZaloPay/MoMo với countdown 5s tự động thành công) và xem lịch sử / khách tự hủy đơn.
   - **Nhân viên quầy (Staff):** Bảng điều khiển Barista (`/staff`) nhận đơn thời gian thực, chuyển đổi các mốc trạng thái (`PAID → PREPARING → READY → COMPLETED`) và hủy đơn tại quầy khi thiếu món.
