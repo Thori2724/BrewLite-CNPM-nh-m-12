@@ -16,8 +16,8 @@ Nâng cao hiệu quả quản trị: Giúp cửa hàng số hóa dữ liệu đ�
 | Stakeholder | Vai trò trong hệ thống | Mục tiêu |
 | :---- | :---- | :---- |
 | Khách hàng (Customer) | Người dùng chính của web để chọn món và đặt hàng. | Xem menu nhanh, chỉnh sửa món dễ dàng, thanh toán tiện lợi, theo dõi trạng thái đơn hàng. |
-| Nhân viên quầy (Barista/Cashier) | Tiếp nhận thông tin đơn hàng đã thanh toán. | Nắm bắt đơn hàng chính xác, giảm áp lực xếp hàng tại quầy (màn hình quầy là phạm vi mở rộng). |
-| Quản lý cửa hàng (Store Manager) | Quản lý danh mục món, theo dõi kinh doanh. | Ẩn/hiện món trực tiếp trong cơ sở dữ liệu (chưa làm giao diện quản trị web). |
+| Nhân viên quầy (Barista/Cashier) | Tiếp nhận đơn hàng đã thanh toán và cập nhật tiến độ pha chế trên màn hình quầy. | Nắm bắt đơn hàng chính xác, cập nhật trạng thái và phục vụ nhanh. |
+| Quản lý cửa hàng (Store Manager/Admin) | Quản lý sản phẩm, khuyến mãi và tài khoản nhân viên qua giao diện quản trị. | Cập nhật menu, mã giảm giá và quyền truy cập nhân viên. |
 | Đơn vị thanh toán (Payment Provider \- Mock) | Dịch vụ trung gian mô phỏng xử lý ví điện tử/thẻ ngân hàng. | Xử lý phản hồi thanh toán thành công hay thất bại một cách chính xác và nhanh chóng. |
 | Giảng viên/Khách hàng nghiệm thu | Đánh giá sản phẩm đồ án. | Bài tập đáp ứng đúng quy trình phát triển phần mềm, tính năng hoạt động mượt mà. |
 | Nhóm phát triển (Dev Team) | Thiết kế, lập trình, kiểm thử và triển khai hệ thống. | Xây dựng hệ thống hoàn thành đúng hạn các Sprint, đảm bảo tính ổn định và dễ bảo trì. |
@@ -38,10 +38,12 @@ Nâng cao hiệu quả quản trị: Giúp cửa hàng số hóa dữ liệu đ�
 | Theo dõi đơn hàng & Lịch sử | Theo dõi đơn hàng | Xem thông tin chi tiết đơn hàng và trạng thái đơn (tải dữ liệu khi mở trang hoặc bấm tải lại, không polling liên tục). | Khách hàng |
 |  | Xử lý ngoại lệ | PAYMENT\_FAILED: Thanh toán thất bại (hỗ trợ thử lại với Idempotency-Key mới). | Khách hàng/Hệ thống |
 |  | Lịch sử đơn hàng | Cho phép xem lại danh sách các đơn hàng cá nhân đã đặt trong quá khứ. | Khách hàng |
+| Khuyến mãi | Áp dụng mã giảm giá | Khách kiểm tra và áp dụng mã ở checkout; Admin tạo, cập nhật và bật/tắt mã. | Khách hàng / Admin |
+| Tích điểm thành viên | Sử dụng và tra cứu điểm | Dùng điểm ở checkout; thanh toán thành công cộng điểm; khách xem số dư/lịch sử; hủy đơn hoàn điểm đã dùng và thu hồi điểm đã cộng theo số dư. | Khách hàng |
+| Quản lý vận hành | Quản lý đơn, sản phẩm và nhân viên | Nhân viên cập nhật trạng thái đơn; Admin quản lý sản phẩm, trạng thái bán và tài khoản nhân viên trên web. | Nhân viên / Admin |
 
 2) **Phạm vi mở rộng (Future Scope)**  
-- Khuyến mãi & Tích điểm thành viên: Thiết kế sẵn cấu trúc mô hình dữ liệu (Promotion, LoyaltyTransaction trong class diagram) nhưng chưa hiện thực mã nguồn trong bản MVP này.
-- Màn hình quầy Barista và API cập nhật trạng thái quầy (PREPARING, READY, COMPLETED).
+- Kết nối API thanh toán thật của ngân hàng hoặc ví điện tử; bản hiện tại sử dụng dịch vụ thanh toán mô phỏng.
 
 3) **Không thực hiện (Out-of-Scope)**
 
@@ -51,11 +53,7 @@ Nâng cao hiệu quả quản trị: Giúp cửa hàng số hóa dữ liệu đ�
 | Cổng thanh toán ngân hàng/MoMo thực tế | Không hỗ trợ | Không kết nối với API thực tế của ngân hàng hay ví MoMo (chỉ sử dụng **Mock Payment** để mô phỏng). |
 | Định vị GPS & Giao hàng tận nơi | Không hỗ trợ | Hệ thống không hỗ trợ giao hàng (chỉ phục vụ khách **nhận tại quầy** hoặc **mang đi**). |
 | Đánh giá sản phẩm (Review/Rating) | Không hỗ trợ | Hệ thống không bao gồm chức năng cho phép người dùng đánh giá hay để lại bình luận sao cho sản phẩm. |
-| Khuyến mãi / Mã giảm giá Voucher | Không hỗ trợ | Chưa hiện thực tính năng nhập và trừ voucher trong phiên bản MVP hiện tại. |
-| Tích điểm thành viên | Không hỗ trợ | Chưa hiện thực tính năng tích lũy và đổi điểm thưởng trong phiên bản MVP hiện tại. |
 | Tự hủy đơn sau 15 phút | Không hỗ trợ | Không tự động chuyển đơn sang CANCELLED và không tự động hoàn kho sau 15 phút. |
-| Giao diện/API Quản lý Menu của Admin | Không hỗ trợ | Admin không thêm/sửa/xóa món qua web; việc ẩn/hiện món được thao tác trực tiếp trên DB. |
-| Giao diện quầy Barista | Không hỗ trợ | Không làm màn hình chuyên biệt cho nhân viên quầy trong phiên bản MVP. |
 | Ứng dụng PWA (Progressive Web App) | Không hỗ trợ | Không triển khai Service Worker hay manifest offline; ưu tiên giao diện web trên máy tính (Desktop-first). |
 
 4. **Giả định, Ràng buộc & Rủi ro**  

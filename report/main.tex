@@ -1,0 +1,1548 @@
+\documentclass[a4paper]{article}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[vietnamese,english]{babel}
+  \usepackage[T1,T5]{fontenc}
+  \usepackage{mathptmx}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{TeX Gyre Termes}{%
+    \setmainfont{TeX Gyre Termes}%
+  }{%
+    \setmainfont{Times New Roman}%
+  }
+\fi
+\usepackage{booktabs, longtable, tabularx, listings}
+\usepackage{enumitem, array, multirow, float}
+
+\usepackage{a4wide,amssymb,latexsym,multicol,hhline,fancyhdr}
+\usepackage{amsmath}
+\usepackage[lined,boxed,commentsnumbered]{algorithm2e}
+\usepackage{color}
+\usepackage{graphicx}							% Standard graphics package
+\usepackage{caption}
+\usepackage[framemethod=tikz]{mdframed}% For highlighting paragraph backgrounds
+\usepackage{rotating}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows,snakes,backgrounds}
+\usepackage{ltablex}
+\keepXColumns
+\usepackage{hyperref}
+\hypersetup{urlcolor=blue,linkcolor=black,citecolor=black,colorlinks=true}
+
+\newtheorem{theorem}{{\bf Định lý}}
+\newtheorem{property}{{\bf Tính chất}}
+\newtheorem{proposition}{{\bf Mệnh đề}}
+\newtheorem{corollary}[proposition]{{\bf Hệ quả}}
+\newtheorem{lemma}[proposition]{{\bf Bổ đề}}
+
+\everymath{\color{blue}}
+%\usepackage{fancyhdr}
+\setlength{\headheight}{40pt}
+\pagestyle{fancy}
+\fancyhead{} % clear all header fields
+\fancyhead[L]{
+ \begin{tabular}{rl}
+    \begin{picture}(25,15)(0,0)
+    \put(0,-8){\includegraphics[width=8mm, height=8mm]{logoITSGUsmall.png}}
+    %\put(0,-8){\epsfig{width=10mm,figure=hcmut.eps}}
+   \end{picture}&
+	%\includegraphics[width=8mm, height=8mm]{hcmut.png} & %
+	\begin{tabular}{l}
+		\textbf{\bf \ttfamily Trường Đại học Sài Gòn}\\
+		\textbf{\bf \ttfamily Khoa Công Nghệ Thông Tin}
+	\end{tabular} 	
+ \end{tabular}
+}
+\fancyhead[R]{
+	\begin{tabular}{l}
+		\tiny \bf \\
+		\tiny \bf 
+	\end{tabular}  }
+\fancyfoot{} % clear all footer fields
+\fancyfoot[L]{\scriptsize \ttfamily Bài tập lớn môn Công nghệ Phần mềm - Học kỳ I, Năm học 2026-2027}
+\fancyfoot[R]{\scriptsize \ttfamily Trang {\thepage}/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+
+%%%
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{3}
+\makeatletter
+\newcounter {subsubsubsection}[subsubsection]
+\renewcommand\thesubsubsubsection{\thesubsubsection .\@alph\c@subsubsubsection}
+\newcommand\subsubsubsection{\@startsection{subsubsubsection}{4}{\z@}%
+                                     {-3.25ex\@plus -1ex \@minus -.2ex}%
+                                     {1.5ex \@plus .2ex}%
+                                     {\normalfont\normalsize\bfseries}}
+\newcommand*\l@subsubsubsection{\@dottedtocline{3}{10.0em}{4.1em}}
+\newcommand*{\subsubsubsectionmark}[1]{}
+\makeatother
+
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+
+\lstset{frame=tb,
+	language=Matlab,
+	aboveskip=3mm,
+	belowskip=3mm,
+	showstringspaces=false,
+	columns=flexible,
+	basicstyle={\small\ttfamily},
+	numbers=none,
+	numberstyle=\tiny\color{gray},
+	keywordstyle=\color{blue},
+	commentstyle=\color{dkgreen},
+	stringstyle=\color{mauve},
+	breaklines=true,
+	breakatwhitespace=true,
+	tabsize=3,
+	numbers=left,
+	stepnumber=1,
+	numbersep=1pt,    
+	firstnumber=1,
+	numberfirstline=true
+}
+
+\begin{document}
+
+\begin{titlepage}
+\begin{center}
+TRƯỜNG ĐẠI HỌC SÀI GÒN \\
+KHOA CÔNG NGHỆ THÔNG TIN
+\end{center}
+\vspace{1cm}
+
+\begin{figure}[h!]
+\begin{center}
+\includegraphics[width=3cm]{logoITSGU.png}
+\end{center}
+\end{figure}
+
+\vspace{1cm}
+
+
+\begin{center}
+\begin{tabular}{c}
+	\multicolumn{1}{l}{\textbf{{\Large CÔNG NGHỆ PHẦN MỀM}}}\\
+	~~\\
+	\hline
+	\\
+	\multicolumn{1}{l}{\textbf{{\Large Xử lý bài toán }}}\\
+	\\
+	
+	\textbf{{\Huge Website Đặt Cà phê BrewLite}}\\
+	\\
+	\hline
+\end{tabular}
+\end{center}
+
+\vspace{3cm}
+
+\begin{table}[h]
+\begin{tabular}{rrl}
+\hspace{5 cm} & GVHD: &Từ Lãng Phiêu\\
+& SV: & Phạm Nguyễn Tuấn Kiệt - 3123480026 \\
+& & Nguyễn Anh Thơ - 3123480069 \\
+& & Lê Thị Phương Trinh - 3123480082 \\
+\end{tabular}
+\vspace{1.5 cm}
+\end{table}
+
+\begin{center}
+
+{\footnotesize TP. HỒ CHÍ MINH, THÁNG 11/2026}
+\end{center}
+\end{titlepage}
+
+
+\thispagestyle{empty}
+
+\newpage
+\tableofcontents
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Tổng quan Assignment 2}
+\subsection{Phạm vi sản phẩm}
+Nhóm phát triển dự án theo một chuỗi công việc hoàn chỉnh, bắt đầu từ khai thác yêu cầu, mô hình hóa và thiết kế kiến trúc, sau đó thực hiện qua hai Sprint và triển khai hệ thống lên môi trường có thể truy cập được. 
+
+\section{Quy trình từ yêu cầu đến triển khai}
+Dự án được thực hiện tuần tự qua 5 giai đoạn (Task 1 đến Task 5) theo quy định của đề bài Assignment 2. Mỗi giai đoạn đều có các tạo phẩm bắt buộc được kiểm soát phiên bản chặt chẽ trên kho mã nguồn:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|c|p{4.2cm}|X|c|}
+\hline
+\textbf{Task} & \textbf{Giai đoạn} & \textbf{Tạo phẩm chính} & \textbf{Điểm} \\
+\hline
+\textbf{1} & Khai thác và đặc tả yêu cầu & Bối cảnh, Stakeholder, Phạm vi (\texttt{context-and-scope.md}), SRS (\texttt{srs-task-1.2.md}), Use-case tổng quát và đặc tả use-case trọng tâm UC-01 & 2 \\
+\hline
+\textbf{2} & Mô hình hóa hệ thống & Activity diagram, Sequence diagram và Class diagram (tệp nguồn \texttt{.puml} và hình ảnh kết xuất) & 2 \\
+\hline
+\textbf{3} & Thiết kế kiến trúc & Mô tả kiến trúc (\texttt{architecture.md}), 9 quyết định kiến trúc (\texttt{ADR-001} $\to$ \texttt{ADR-009}) và Deployment diagram & 2 \\
+\hline
+\textbf{4} & Triển khai Sprint 1 & Cấu trúc Monorepo, tài liệu, Pipeline CI cơ bản (\texttt{ci.yml}) và MVP xem menu chạy được & 2 \\
+\hline
+\textbf{5} & Triển khai Sprint 2 và Delivery & Hoàn thiện MVP đầy đủ (Khách, Barista, Admin), Pipeline CD (\texttt{cd.yml}), hệ thống Production Render (HTTPS), kiểm thử đa tầng và bàn giao & 2 \\
+\hline
+\multicolumn{3}{|l|}{\textbf{Tổng cộng}} & \textbf{10} \\
+\hline
+\end{tabularx}
+\caption{Quy trình các giai đoạn thực hiện từ yêu cầu đến triển khai}
+\end{table}
+
+\section{Task 1 - Khai thác và đặc tả yêu cầu}
+\subsection{Task 1.1 - Bối cảnh, stakeholder và phạm vi}
+
+\subsubsection{Bối cảnh dự án}
+
+\subsubsubsection{Vấn đề nghiệp vụ}
+\begin{itemize}
+    \item \textbf{Hiện trạng tại các cửa hàng truyền thống:} Trong các giờ cao điểm (điển hình như giờ nghỉ trưa), khách hàng thường phải xếp hàng dài tại quầy để xem menu, chờ để được order và thanh toán. Việc này kéo dài gây ra tình trạng mất thời gian chờ đợi và làm giảm đi trải nghiệm của khách hàng.
+    \item \textbf{Hạn chế của quy trình truyền thống:} Việc nhân viên nhận order bằng cách nhập liệu thủ công dễ dẫn đến sai sót, nhầm lẫn thức uống hoặc đưa nhầm order của khách này qua khách khác. Điều này gây ra thất thoát nguyên liệu và xung đột giữa khách hàng và nhân viên.
+    \item \textbf{Vấn đề về phương thức thanh toán:} Việc sử dụng tiền mặt đòi hỏi nhân viên phải thối tiền lẻ, dễ xảy ra nhầm lẫn trong quá trình kiểm đếm doanh thu cuối ca hoặc cuối ngày, mất thời gian đối soát và tiềm ẩn rủi ro về an ninh.
+\end{itemize}
+
+\subsubsubsection{Giải pháp của ứng dụng Brew Lite}
+\begin{itemize}
+    \item \textbf{Chuyển đổi số trong quá trình gọi món:} Xây dựng ứng dụng hoặc web cho phép khách hàng chủ động truy cập menu online trên chính các thiết bị của mình để xem trước các sản phẩm nước, lựa chọn và tùy chỉnh các mục đi kèm (size, lượng đường, đá, topping) mà không cần đợi đến quán và order với nhân viên phục vụ.
+    \item \textbf{Tối ưu hóa quy trình thanh toán không dùng tiền mặt:} Hệ thống tích hợp phương thức thanh toán hiện đại thông qua ví điện tử/thẻ ngân hàng (Ngân hàng, ví điện tử MoMo, ZaloPay, \dots). Điều này giúp tự động hóa quá trình giao dịch, giảm tải áp lực cho nhân viên thu ngân, đảm bảo tính chính xác về dòng tiền và tăng tốc độ phục vụ.
+    \item \textbf{Nâng cao hiệu quả quản trị:} Giúp cửa hàng số hóa dữ liệu đơn hàng và tra cứu trạng thái theo các mốc (\texttt{PENDING}, \texttt{PAID}, \texttt{PREPARING}, \texttt{READY}, \texttt{COMPLETED}). Trang đơn hàng tải dữ liệu khi được mở; người dùng chủ động bấm ``Tải lại'' để xem cập nhật mới, không có cập nhật đẩy thời gian thực hay polling tự động.
+\end{itemize}
+
+\subsubsection{Các bên liên quan (Stakeholders)}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.8cm}|p{4.5cm}|X|}
+\hline
+\textbf{Stakeholder} & \textbf{Vai trò trong hệ thống} & \textbf{Mục tiêu} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Stakeholder} & \textbf{Vai trò trong hệ thống} & \textbf{Mục tiêu} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Danh sách các bên liên quan (Stakeholders)}
+\endlastfoot
+
+Khách hàng (Customer) & Người dùng chính của web/ứng dụng để chọn món và đặt hàng. & Xem menu, áp dụng mã giảm giá, sử dụng/theo dõi điểm thưởng, thanh toán và chủ động tải lại trạng thái đơn. \\ \hline
+Nhân viên quầy (Barista/Cashier) & Người tiếp nhận đơn hàng và chế biến đồ uống. & Nắm bắt đơn hàng chính xác, cập nhật trạng thái chế biến trên màn hình quầy và giao hàng nhanh chóng. \\ \hline
+Quản lý cửa hàng (Store Manager/Admin) & Người quản lý menu, khuyến mãi và tài khoản nhân viên. & Quản lý sản phẩm, trạng thái bán, mã khuyến mãi và quyền truy cập nhân viên trên giao diện quản trị. \\ \hline
+Đơn vị thanh toán (Payment Provider - Mock) & Dịch vụ trung gian xử lý qua ví điện tử/thẻ ngân hàng (QR Ngân hàng, MoMo, ZaloPay, \dots). & Xử lý phản hồi thanh toán thành công hay thất bại một cách chính xác và nhanh chóng. \\ \hline
+Giảng viên/Khách hàng nghiệm thu sau trải nghiệm & Đánh giá sản phẩm. & Bài tập đáp ứng đúng quy trình phát triển phần mềm, tính năng hoạt động mượt mà. \\ \hline
+Nhóm phát triển (Dev Team) & Thiết kế, lập trình, kiểm thử và triển khai web/ứng dụng. & Xây dựng hệ thống hoàn thành đúng hạn các Sprint, đảm bảo tính ổn định và dễ bảo trì.
+\end{tabularx}
+}
+
+\subsubsection{Phạm vi sản phẩm (Product Scope)}
+
+\subsubsubsection{Trong phạm vi (In-Scope - MVP)}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.2cm}|p{3cm}|X|p{2.5cm}|}
+\hline
+\textbf{Phân hệ/Khối chức năng} & \textbf{Chức năng chi tiết} & \textbf{Mô tả tính năng} & \textbf{Đối tượng sử dụng} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Phân hệ/Khối chức năng} & \textbf{Chức năng chi tiết} & \textbf{Mô tả tính năng} & \textbf{Đối tượng sử dụng} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Các chức năng trong phạm vi MVP (In-Scope)}
+\endlastfoot
+
+Xác thực người dùng & Đăng ký \& Đăng nhập & Cho phép người dùng tạo tài khoản mới và đăng nhập hệ thống bằng Email/Mật khẩu (Xác thực an toàn bằng \textbf{JWT}). & Tất cả người dùng \\ \hline
+Xem menu \& Tìm kiếm & Danh mục \& Chi tiết món & Hiển thị danh sách đồ uống phân theo từng danh mục; xem chi tiết thông tin món. & Khách hàng \\ \cline{2-4} 
+ & Tuỳ chỉnh món (Customization) & Cho phép chọn kích thước (\textbf{Size S/M/L}), mức \textbf{đường}, mức \textbf{đá} và thêm các loại \textbf{topping}. & Khách hàng \\ \hline
+Giỏ hàng \& Đặt đơn & Quản lý giỏ hàng & Thêm, sửa, xóa các món đã chọn trong giỏ hàng. & Khách hàng \\ \cline{2-4} 
+ & Tự động tính tiền & Hệ thống tự động cập nhật và tính tổng tiền đơn hàng theo tùy chọn. & Khách hàng \\ \cline{2-4} 
+ & Khởi tạo đơn & Xác nhận thông tin và tiến hành khởi tạo đơn hàng mới. & Khách hàng \\ \hline
+Thanh toán trực tuyến (Không dùng tiền mặt) & Thanh toán không tiền mặt & Thanh toán qua cổng mô phỏng (\textbf{Ví điện tử / Thẻ ngân hàng}). & Khách hàng \\ \cline{2-4} 
+ & Cập nhật trạng thái & Tự động cập nhật trạng thái đơn hàng sang \textbf{PAID} ngay khi thanh toán thành công. & Hệ thống \\ \hline
+Theo dõi đơn hàng \& Lịch sử & Tra cứu trạng thái đơn & Hiển thị trạng thái đơn theo luồng chính; dữ liệu được tải khi mở trang hoặc khi khách chủ động bấm ``Tải lại'', không polling tự động. & Khách hàng \\ \cline{2-4} 
+ & Xử lý ngoại lệ & \texttt{PAYMENT\_FAILED}: Thanh toán thất bại (hỗ trợ thử lại). \texttt{CANCELLED}: Đơn hàng bị hủy. & Khách hàng/Hệ thống \\ \cline{2-4} 
+ & Lịch sử đơn hàng & Cho phép xem lại danh sách các đơn hàng cá nhân đã đặt trong quá khứ. & Khách hàng \\ \hline
+Màn hình Quầy/Barista & Quản lý pha chế & Tiếp nhận đơn hàng mới và cập nhật trạng thái pha chế (\texttt{PREPARING} - \texttt{READY} - \texttt{COMPLETED}) & Nhân viên/Barista \\ \hline
+Quản lý Menu (Dành cho Admin/Quản lý) & Quản lý món ăn & Thêm mới, chỉnh sửa thông tin, xóa, cập nhật giá hoặc ẩn/hiện các món đồ uống trên menu. & Admin/Quản lý \\ \hline
+Khuyến mãi & Quản lý và áp dụng mã & Admin tạo/cập nhật/bật tắt mã; khách hàng kiểm tra mã tại checkout và mã hợp lệ được áp dụng khi tạo đơn. & Admin, Khách hàng \\ \hline
+Tích điểm thành viên & Sử dụng và tra cứu điểm & Checkout cho phép dùng điểm; thanh toán thành công cộng điểm; trang tài khoản hiển thị số dư và lịch sử, hủy đơn hoàn điểm đã dùng và thu hồi điểm đã cộng theo số dư hiện có. & Khách hàng
+\end{tabularx}
+}
+
+\subsubsubsection{Phạm vi mở rộng (Future Scope)}
+\begin{itemize}
+    \item \textbf{Tích hợp cổng thanh toán thật:} Phiên bản hiện tại sử dụng cổng thanh toán mô phỏng; kết nối API ngân hàng hoặc ví điện tử thực tế nằm ngoài phạm vi.
+\end{itemize}
+
+\subsubsubsection{Không thực hiện (Out-of-Scope)}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{4cm}|p{3.5cm}|X|}
+\hline
+\textbf{Tính năng} & \textbf{Trạng thái/Scope} & \textbf{Mô tả chi tiết} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Tính năng} & \textbf{Trạng thái/Scope} & \textbf{Mô tả chi tiết} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Các tính năng ngoài phạm vi (Out-of-Scope)}
+\endlastfoot
+
+Thanh toán bằng tiền mặt & Không hỗ trợ & Hệ thống không sử dụng tiền mặt (chỉ tập trung vào phương thức thanh toán trực tuyến). \\ \hline
+Cổng thanh toán ngân hàng/MoMo thực tế & Không hỗ trợ & Không kết nối với API thực tế của ngân hàng hay ví MoMo (chỉ sử dụng \textbf{Mock Payment} để mô phỏng). \\ \hline
+Định vị GPS \& Giao hàng tận nơi & Không hỗ trợ & Hệ thống không hỗ trợ giao hàng (chỉ phục vụ khách \textbf{nhận nước tại quầy} hoặc \textbf{uống tại chỗ}). \\ \hline
+Đánh giá sản phẩm (Review/Rating) & Không hỗ trợ (Được nhắc lại) & Hệ thống không bao gồm chức năng cho phép người dùng đánh giá hay để lại lượt bình luận/sao cho sản phẩm.
+\end{tabularx}
+}
+
+\subsubsection{Giả định, Ràng buộc \& Rủi ro}
+
+\subsubsubsection{Giả định}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{4cm}|p{4cm}|X|}
+\hline
+\textbf{Yêu cầu} & \textbf{Loại yêu cầu} & \textbf{Nội dung mô tả chi tiết} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Yêu cầu} & \textbf{Loại yêu cầu} & \textbf{Nội dung mô tả chi tiết} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Các giả định của hệ thống}
+\endlastfoot
+
+Thiết bị \& Kết nối người dùng & Điều kiện phía Khách hàng & Khách hàng sử dụng máy tính hoặc điện thoại thông minh có kết nối Internet để duyệt menu, đặt hàng và thanh toán; giao diện hỗ trợ responsive. \\ \hline
+Xử lý thanh toán mô phỏng & Yêu cầu Kỹ thuật / Hệ thống & Mọi giao dịch thanh toán trong môi trường thử nghiệm (Sandbox/Mock) được hệ thống phản hồi và \textbf{trả về kết quả tức thì (Real-time)}.
+\end{tabularx}
+}
+
+\subsubsubsection{Ràng buộc}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.5cm}|p{3cm}|p{3.5cm}|X|}
+\hline
+\textbf{Nhóm yêu cầu / Ràng buộc} & \textbf{Hạng mục chi tiết} & \textbf{Nội dung quy định} & \textbf{Ghi chú kỹ thuật} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Nhóm yêu cầu / Ràng buộc} & \textbf{Hạng mục chi tiết} & \textbf{Nội dung quy định} & \textbf{Ghi chú kỹ thuật} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Các ràng buộc của dự án}
+\endlastfoot
+
+Ràng buộc Công nghệ (Tech Stack) & Frontend & Sử dụng \textbf{Next.js} & Xây dựng giao diện người dùng, tối ưu hiệu năng và SEO/SSR. \\ \cline{2-4} 
+ & Backend & Sử dụng \textbf{NestJS} & Phát triển API RESTful độc lập và xử lý logic nghiệp vụ. \\ \cline{2-4} 
+ & Cơ sở dữ liệu & Sử dụng \textbf{PostgreSQL} & Lưu trữ dữ liệu quan hệ (Người dùng, Menu, Đơn hàng,\dots). \\ \cline{2-4} 
+ & Đóng gói \& Môi trường & Sử dụng \textbf{Docker} & Container hóa toàn bộ hệ thống giúp dễ dàng triển khai và quản lý. \\ \hline
+Ràng buộc Nghiệp vụ (Business Rule) & Phương thức thanh toán & Bắt buộc 100\% không dùng tiền mặt & Chỉ chấp nhận thanh toán trực tuyến/mô phỏng ví điện tử và thẻ ngân hàng. \\ \hline
+Ràng buộc Tiến độ (Timeline) & Thời gian hoàn thành & Đúng thời gian được giao & Đảm bảo hoàn thành và nghiệm thu các mốc phát triển theo kế hoạch.
+\end{tabularx}
+}
+
+\subsubsubsection{Rủi ro}
+\begin{itemize}
+    \item Người dùng hủy đơn hoặc tắt web/ứng dụng giữa chừng khi đang ở bước thanh toán bằng ví điện tử/thẻ ngân hàng (Cần xử lý về timeout hoặc hủy đơn tự động).
+    \item Lỗi đồng bộ trạng thái thanh toán giữa giao diện frontend và backend.
+    \item Đặt đơn đồng thời vượt quá số lượng tồn kho thực tế.
+    \item Quy trình CI/CD hoặc quá trình deploy lên production gặp lỗi/trễ tiến độ.
+    \item Khách hàng có thể không thấy thay đổi trạng thái mới cho đến khi mở lại trang đơn hàng hoặc bấm ``Tải lại''.
+\end{itemize}
+
+\subsection{Task 1.2 - Yêu cầu chức năng và phi chức năng}
+\noindent \textbf{Ràng buộc công nghệ hệ thống:} Frontend Next.js, Backend NestJS, CSDL PostgreSQL và đóng gói bằng Docker.
+
+\subsubsection{Danh mục Yêu cầu Chức năng}
+
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabularx}{\textwidth}{|p{1.1cm}|p{2.0cm}|p{3.2cm}|c|X|}
+\hline
+\textbf{Mã YC} & \textbf{Nhóm CN} & \textbf{Mô tả Chi tiết Yêu cầu} & \textbf{MoSCoW} & \textbf{Tiêu chí Chấp nhận} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Mã YC} & \textbf{Nhóm CN} & \textbf{Mô tả Chi tiết Yêu cầu} & \textbf{MoSCoW} & \textbf{Tiêu chí Chấp nhận} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Danh mục Yêu cầu Chức năng (Functional Requirements)}
+\endlastfoot
+
+\textbf{FR-01} & \textbf{Menu} & Khách hàng có thể xem danh sách sản phẩm theo từng danh mục kèm hình ảnh, tên món và giá tiền. & \textbf{Must} & 
+- Hỗ trợ lọc theo danh mục và tìm kiếm theo tên món. \newline
+- Hiển thị nhãn ``Hết hàng'' khi tồn kho bằng 0; không hiển thị số lượng tồn kho cho khách. \\ \hline
+
+\textbf{FR-02} & \textbf{Chi tiết Sản phẩm} & Khách hàng chọn một sản phẩm để xem chi tiết và tùy chỉnh các thuộc tính: Size, Lượng đường, Lượng đá, Topping & \textbf{Must} & 
+- Giá của món tự động cập nhật chính xác theo Size và Topping được chọn. \newline
+- Cho phép nhập ghi chú riêng cho từng món. \\ \hline
+
+\textbf{FR-03} & \textbf{Giỏ hàng} & Khách hàng có thể xem danh sách món trong giỏ và thực hiện thao tác thêm, sửa, xóa món. & \textbf{Must} & 
+- Hiển thị chi tiết từng item: Tên, Size, Đá/Đường, Topping, Ghi chú, Tổng tiền. \newline
+- Tự động tính tổng số tiền của toàn bộ giỏ hàng phía khách hàng để xem trước. \\ \hline
+
+\textbf{FR-04} & \textbf{Xác thực} & Khách hàng thực hiện đăng ký, đăng nhập tài khoản. & \textbf{Must} & 
+- Băm mật khẩu bằng bcrypt trước khi lưu vào CSDL. \newline
+- Khách hàng đăng ký tài khoản với vai trò Customer. \\ \hline
+
+\textbf{FR-05} & \textbf{Đặt và thanh toán đơn hàng} & Khách hàng đã đăng nhập có thể tiến hành đặt đơn từ giỏ hàng và thanh toán. & \textbf{Must} & 
+- Nếu khách hàng chưa đăng nhập $\rightarrow$ Chuyển hướng sang trang Đăng nhập và giữ nguyên dữ liệu giỏ hàng. \newline
+- Tạo đơn ban đầu ở trạng thái \texttt{PENDING}; hệ thống tự tính giá, lưu chi tiết đơn và trả về mã đơn. \newline
+- Khách có thể nhập mã giảm giá, sử dụng điểm và chọn ví điện tử hoặc chuyển khoản ngân hàng. \newline
+- Thanh toán thành công: đơn chuyển sang \texttt{PAID}, giỏ hàng được xóa, trừ kho, trừ điểm đã dùng và cộng điểm thưởng. \newline
+- Thanh toán thất bại: đơn chuyển sang \texttt{PAYMENT\_FAILED}, giữ nguyên giỏ hàng và cho phép thử lại trên cùng đơn. \\ \hline
+
+\textbf{FR-06} & \textbf{Lịch sử đơn} & Khách hàng xem danh sách các đơn hàng đã đặt và theo dõi trạng thái đơn hàng. & \textbf{Must} & 
+- Hiển thị danh sách đơn. \newline
+- Hiển thị các trạng thái \texttt{PENDING}, \texttt{PAID}, \texttt{PREPARING}, \texttt{READY}, \texttt{COMPLETED}, \texttt{PAYMENT\_FAILED}, \texttt{CANCELLED}. \newline
+- Khách được hủy đơn của mình ở trạng thái \texttt{PENDING}, \texttt{PAYMENT\_FAILED} hoặc \texttt{PAID}. \\ \hline
+
+\textbf{FR-07} & \textbf{Quản lý Trạng thái Đơn} & Nhân viên quầy xem danh sách đơn hàng và cập nhật tiến độ pha chế theo các mốc trạng thái hợp lệ. & \textbf{Must} & 
+Các mốc hợp lệ: \texttt{PENDING} $\rightarrow$ \texttt{PAID} $\rightarrow$ \texttt{PREPARING} $\rightarrow$ \texttt{READY} $\rightarrow$ \texttt{COMPLETED}. Nhân viên được hủy đơn ở trạng thái \texttt{PENDING}, \texttt{PAID} hoặc \texttt{PAYMENT\_FAILED}. \\ \hline
+
+\textbf{FR-08} & \textbf{Quản lý món (Admin)} & Quản lý có thể thêm sản phẩm mới, cập nhật giá, chỉnh sửa danh mục hoặc ẩn/hiện sản phẩm. & \textbf{Must} & 
+Quản lý thao tác trực tiếp trên web. \\ \hline
+
+\textbf{FR-09} & \textbf{Khuyến mãi} & Khách hàng nhập mã giảm giá để nhận ưu đãi; quản lý có thể quản lý mã khuyến mãi. & \textbf{Must} & 
+Khách nhập Voucher được giảm giá; quản lý có thể thêm, sửa và bật/tắt mã. \\ \hline
+
+\textbf{FR-10} & \textbf{Quản lý nhân viên} & Xem thông tin nhân viên và khóa quyền hạn nhân viên. & \textbf{Must} & 
+Quản lý thao tác trực tiếp trên web. \\ \hline
+
+\textbf{FR-11} & \textbf{Tích điểm thành viên} & Khách hàng được cộng điểm khi thanh toán thành công. & \textbf{Must} & 
+Khách xem số dư và lịch sử điểm tại trang Tài khoản; khi hủy đơn, hệ thống hoàn điểm đã dùng và thu hồi điểm đã cộng. \\ \hline
+\end{tabularx}
+}
+
+\subsubsection{Danh mục Yêu cầu Phi chức năng}
+
+{\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|p{1.5cm}|p{2.3cm}|p{3.8cm}|c|X|}
+\hline
+\textbf{Mã YC} & \textbf{Phân loại} & \textbf{Mô tả Chi tiết Yêu cầu} & \textbf{MoSCoW} & \textbf{Tiêu chí Chấp nhận} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Mã YC} & \textbf{Phân loại} & \textbf{Mô tả Chi tiết Yêu cầu} & \textbf{MoSCoW} & \textbf{Tiêu chí Chấp nhận} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Danh mục Yêu cầu Phi chức năng (Non-Functional Requirements)}
+\endlastfoot
+
+\textbf{NFR-01} & \textbf{Khả năng triển khai} & Đóng gói ứng dụng dạng Containerization và tự động hóa quy trình CI/CD. & \textbf{Must} & 
+- Có tệp docker-compose.yml để khởi chạy đầy đủ Web (Next.js), API (NestJS) và DB (PostgreSQL) ở môi trường Local chỉ với 1 câu lệnh. \newline
+- Pipeline GitHub Actions CI tự động chạy lint, test và build khi mở Pull Request. \newline
+- Thiết lập pipeline CD tự động đóng gói Docker image gắn commit SHA đẩy lên GHCR và deploy lên môi trường Production Render qua Deploy Hook. \newline
+- API bắt buộc có endpoint kiểm tra sức khỏe hệ thống (GET /health), chạy smoke test sau khi deploy và có cơ chế rollback khi triển khai thất bại. \\ \hline
+
+\textbf{NFR-02} & \textbf{Khả năng bảo trì} & Mã nguồn được tổ chức sạch sẽ, có tài liệu hướng dẫn và ma trận truy vết đầy đủ. & \textbf{Must} & 
+- Cấu trúc repository chuẩn (apps/web, apps/api, docs/, tests/). \newline
+- Mọi mã yêu cầu (FR/NFR) đều được liên kết trực tiếp với Use-case, API Endpoint và Test Case trong docs/traceability-matrix.md. \\ \hline
+\end{tabularx}
+}
+
+\begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.05\textwidth]{use-case-tong-quat-ver3.png}}
+    \caption{Sơ đồ Use-case tổng quát của hệ thống}
+    \label{fig:usecase_tongquat}
+\end{figure}
+
+\subsection{Task 1.3 - Đặc tả một use-case trọng tâm}
+\begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.05\textwidth]{use-case-dac-ta-ver2.drawio.png}}
+    \caption{Sơ đồ Use-case đặc tả trọng tâm (UC-01)}
+    \label{fig:usecase_dacta}
+\end{figure}
+
+{\footnotesize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.8cm}|X|}
+\hline
+\textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\ \hline
+\endfirsthead
+
+\hline
+\textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\ \hline
+\endhead
+
+\hline
+\endfoot
+
+\hline
+\caption{Đặc tả chi tiết Use-case Đặt và thanh toán đơn hàng (UC-01)}
+\endlastfoot
+
+\textbf{Mã Use-case} & \textbf{UC-01} \\ \hline
+\textbf{Tên Use-case} & Đặt và thanh toán đơn hàng \\ \hline
+\textbf{Tác nhân chính} & Khách hàng \\ \hline
+\textbf{Tác nhân phụ} & Cổng thanh toán mô phỏng \\ \hline
+\textbf{Mô tả} & Khách hàng muốn đặt và thanh toán đơn hàng. \\ \hline
+\textbf{Trigger} & Khách hàng bấm ``Giỏ hàng''. \\ \hline
+\textbf{Tiền điều kiện (Preconditions)} & Giỏ hàng có ít nhất 1 sản phẩm. Khách hàng đã đăng nhập. \\ \hline
+
+\textbf{Hậu điều kiện (Postconditions)} & 
+Thanh toán thành công: đơn ở trạng thái \texttt{PAID}, giỏ hàng rỗng, tồn kho được trừ, điểm đã dùng được trừ và điểm thưởng được cộng. \newline
+Thanh toán thất bại: đơn ở trạng thái \texttt{PAYMENT\_FAILED}, giỏ hàng được giữ nguyên; khách có thể thử lại trên cùng đơn hoặc hủy đơn. \\ \hline
+
+\textbf{Luồng chính (Normal Flow)} & 
+1. Khách xem giỏ hàng và bấm ``Tiến hành đặt đơn''. \newline
+2. Hệ thống hiển thị trang checkout. \newline
+3. Khách chọn hình thức nhận hàng (``Tại quầy'' hoặc ``Mang đi''), phương thức thanh toán và xác nhận đặt đơn. \newline
+4. Hệ thống hiển thị mã QR thanh toán. \newline
+5. Khách hàng thực hiện thanh toán. \newline
+6. Cổng thanh toán xử lý và trả kết quả thành công (E1). \newline
+7. Hệ thống thông báo thanh toán thành công, hiển thị mã đơn và trạng thái đơn hàng. \\ \hline
+
+\textbf{Luồng thay thế (Alternative Flows)} & Không có. \\ \hline
+
+\textbf{Luồng ngoại lệ (Exceptions)} & E1 (bước 6): Thanh toán thất bại, hệ thống thông báo lỗi; khách chọn lại phương thức thanh toán và thử lại, quay về bước 4. Đơn chuyển sang \texttt{PAYMENT\_FAILED} và giỏ hàng được giữ nguyên. \\ \hline
+\end{tabularx}
+}
+
+\noindent \textbf{Liên kết yêu cầu:}
+\begin{itemize}
+    \item \textbf{Chức năng:} FR-03 (Giỏ hàng), FR-05 (Đặt và thanh toán đơn hàng).
+\end{itemize}
+
+
+ \section{Task 2 - Mô hình hóa hệ thống}
+    \subsection{Task 2.1 - Activity diagram}
+    \begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.15\textwidth]{../docs/diagrams/activity-diagram-ver2.png}}
+    \caption{Activity diagram}
+    \label{fig:activity_diagram}
+    \end{figure}
+    \subsection{Task 2.2 - Sequence diagram}
+    \begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.2\textwidth]{sequencediagram.png}}
+    \caption{Sequence diagram}
+    \label{fig:sequence_diagram}
+    \end{figure}
+
+    \subsection{Task 2.3 - Class diagram}
+    \begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.2\textwidth]{ClassLucid.png}}
+    \caption{Class diagram}
+    \label{fig:class_diagram}
+    \end{figure}
+
+   
+ \section{Task 3 - Thiết kế kiến trúc}
+    \subsection{Task 3.1 - Phương pháp và quyết định kiến trúc}
+    
+    \subsubsection{Phương pháp tiếp cận kiến trúc}
+    Hệ thống BrewLite được thiết kế theo các nguyên tắc kiến trúc phần mềm hiện đại nhằm đảm bảo tính độc lập, an toàn và dễ bảo trì:
+    \begin{itemize}
+        \item \textbf{Monorepo hai package độc lập (ADR-001):} Tách biệt hoàn toàn giữa Frontend (\texttt{apps/web}) và Backend (\texttt{apps/api}), mỗi bên sở hữu \texttt{package.json} riêng biệt, không dùng shared workspace để tránh xung đột phụ thuộc giữa Next.js và NestJS.
+        \item \textbf{Backend Modular Monolith (ADR-002):} Xây dựng trên nền tảng NestJS với các module nghiệp vụ độc lập (\texttt{Products}, \texttt{Orders}, \texttt{Payments}, \texttt{Auth}, \texttt{Staff}, \texttt{Prisma}), giao tiếp nội bộ qua service và cung cấp giao diện RESTful API chuẩn hóa.
+        \item \textbf{Cơ sở dữ liệu Quan hệ \& Transaction ACID (ADR-003, ADR-005):} Sử dụng PostgreSQL 16 kết hợp Prisma ORM. Các thao tác đặt hàng và thanh toán được bọc trong Prisma \texttt{\$transaction} đảm bảo tính toàn vẹn dữ liệu, chống bán vượt tồn kho và chống thanh toán trùng lặp qua \texttt{Idempotency-Key}.
+        \item \textbf{Giao diện Desktop-First Responsive (ADR-008):} Tối ưu hóa trải nghiệm thao tác trên màn hình máy tính (chia cột, hiển thị rõ ràng thông tin giỏ hàng, bảng điều khiển Barista rộng rãi) đồng thời co giãn mượt mà trên thiết bị di động.
+    \end{itemize}
+
+    \subsubsection{Danh mục Quyết định Kiến trúc (Architecture Decision Records - ADR)}
+    Toàn bộ các quyết định kỹ thuật cốt lõi được ghi lại đầy đủ trong thư mục \texttt{docs/architecture/adr/}:
+
+    \begin{table}[H]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{|l|p{3.8cm}|p{2.2cm}|X|}
+    \hline
+    \textbf{Mã ADR} & \textbf{Tiêu đề quyết định} & \textbf{Trạng thái} & \textbf{Nội dung tóm tắt \& Lý do lựa chọn} \\
+    \hline
+    ADR-001 & Monorepo hai package độc lập & Accepted & Tách biệt \texttt{apps/web} và \texttt{apps/api}, không dùng workspace chung để cô lập môi trường phát triển. \\
+    \hline
+    ADR-002 & Modular Monolith NestJS REST & Accepted & Lựa chọn NestJS Modular Monolith thay vì Microservices để phù hợp quy mô MVP, dễ kiểm thử và triển khai. \\
+    \hline
+    ADR-003 & PostgreSQL \& Prisma Migrations & Accepted & Sử dụng PostgreSQL 16 và Prisma ORM để quản lý schema an toàn, hỗ trợ migration có kiểm soát phiên bản. \\
+    \hline
+    ADR-004 & Xác thực JWT Token & Accepted & Cấp phát JSON Web Token thời hạn 24 giờ, stateless, bảo vệ endpoint qua NestJS \texttt{JwtAuthGuard}. \\
+    \hline
+    ADR-005 & Mock Payment \& Idempotency & Accepted & Mô phỏng thanh toán ví/thẻ, áp dụng \texttt{Idempotency-Key} theo user chống trừ tiền kép, kiểm tra tồn kho bằng ACID transaction. \\
+    \hline
+    ADR-006 & AWS Deployment Topology & Superseded & Phương án ban đầu dự kiến triển khai trên AWS (EC2, CloudFront, ECR), đã được thay thế bởi ADR-009. \\
+    \hline
+    ADR-007 & CI/CD GitHub Actions & Accepted & Tự động hóa kiểm thử qua CI (Quality Gate) và triển khai tự động qua CD (đóng gói GHCR, migration an toàn, Render deploy hook). \\
+    \hline
+    ADR-008 & Ưu tiên giao diện Web Desktop & Accepted & Chuyển trọng tâm từ PWA sang Web Desktop-First, bố cục tối ưu màn hình lớn và responsive trên di động. \\
+    \hline
+    ADR-009 & Triển khai trên Cloud Render & Accepted & Chuyển hạ tầng sang PaaS Render: tự động cấp phát HTTPS, quản lý qua Blueprint \texttt{render.yaml}, tách biệt migration khỏi container API. \\
+    \hline
+    \end{tabularx}
+    \caption{Bảng tổng hợp 9 Quyết định Kiến trúc (ADRs) của dự án BrewLite}
+    \end{table}
+
+    \subsection{Task 3.2 - Deployment diagram}
+    \begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.3\textwidth]{deployment-diagram.png}}
+    \caption{Deployment diagram - Kiến trúc Triển khai Hệ thống trên Render Cloud}
+    \label{fig:deployment_diagram}
+    \end{figure}
+
+    \subsubsection{Mô tả Kiến trúc Triển khai Thực tế}
+    Hệ thống BrewLite được đóng gói container hóa bằng Docker và triển khai thực tế trên nền tảng đám mây PaaS \textbf{Render} theo quyết định \texttt{ADR-009}, bao gồm 3 thành phần chính:
+    \begin{itemize}
+        \item \textbf{Frontend Service (\texttt{brewlite-web}):} Chạy container Next.js độc lập trên cổng 10000, nhận biến môi trường \texttt{NEXT\_PUBLIC\_API\_URL} tại thời điểm build image, được phân bổ subdomain công khai có sẵn chứng chỉ bảo mật HTTPS (\texttt{https://brewlite-web-6sml.onrender.com}).
+        \item \textbf{Backend API Service (\texttt{brewlite-api}):} Chạy container NestJS độc lập trên cổng 10000 bằng lệnh khởi động \texttt{node dist/main} (tách biệt hoàn toàn bước migration khỏi runtime). API mở endpoint sức khỏe \texttt{/health} và được phân bổ subdomain công khai HTTPS (\texttt{https://brewlite-api-aj31.onrender.com}). Giao tiếp giữa Web và API được cấu hình liên thông an toàn qua cờ \texttt{CORS\_ORIGIN}.
+        \item \textbf{Managed Database (\texttt{brewlite-db}):} Cung cấp dịch vụ cơ sở dữ liệu PostgreSQL 16 do Render quản lý tập trung. Cổng kết nối TCP 5432 \textbf{hoàn toàn đóng} đối với mạng Internet công cộng; API kết nối với database thông qua mạng nội bộ riêng (Private Network) của Render bằng biến môi trường \texttt{DATABASE\_URL}. Việc chạy migration từ môi trường CI được thực hiện qua chuỗi kết nối an toàn \texttt{RENDER\_EXTERNAL\_DATABASE\_URL}.
+    \end{itemize}
+
+
+% ============================================================
+\section{Task 4 -- Triển khai Sprint 1}
+% ============================================================
+
+\textbf{Sprint Goal:} Tạo nền tảng kỹ thuật, đưa toàn bộ tài liệu vào kiểm soát phiên bản và
+hoàn thành MVP đầu tiên chạy được cho luồng xem menu (FR-01, FR-02).
+
+% ------------------------------------------------------------
+\subsection{Task 4.1 -- Thiết lập repository}
+% ------------------------------------------------------------
+
+\subsubsection{Cấu trúc kho mã nguồn}
+
+Kho mã nguồn được tổ chức theo mô hình \textbf{Monorepo hai package độc lập} (ADR-001):
+hai ứng dụng \texttt{apps/web} và \texttt{apps/api} có \texttt{package.json} riêng,
+không dùng workspace, Nx hay Turborepo để giữ sự tách biệt hoàn toàn và tránh xung
+đột phụ thuộc giữa hai nền tảng khác nhau (Next.js và NestJS).
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.65\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single]
+brewlite/
+|-- apps/
+|   |-- web/          # Next.js 16 (Frontend)
+|   |-- api/          # NestJS 11 (Backend)
+|-- docs/
+|   |-- requirements/ # Task 1
+|   |-- diagrams/     # Task 2
+|   |-- architecture/ # Task 3
+|   |-- api-contract.md
+|   |-- traceability-matrix.md
+|   |-- deployment.md
+|-- tests/            # E2E va Smoke Test
+|-- .github/
+|   |-- workflows/    # ci.yml, cd.yml, rollback.yml
+|-- docker-compose.yml
+|-- render.yaml       # Blueprint deployment Render
+|-- .env.example
+|-- README.md
+
+\end{lstlisting}
+\end{minipage}
+\caption{Cấu trúc thư mục kho mã nguồn BrewLite}
+\end{figure}
+
+\subsubsection{Chiến lược phân nhánh (Branching Strategy)}
+
+Nhóm áp dụng mô hình làm việc \textbf{3 vai song song} với nguyên tắc mỗi vai chỉ được
+thay đổi file trong khu vực được phân công, kiểm soát chặt chẽ qua Pull Request:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Nhánh} & \textbf{Mục đích} & \textbf{Người quản lý} \\
+\hline
+\texttt{main} & Nhánh phát hành chính thức. Chỉ nhận merge từ nhánh \textit{some} đúng một lần duy nhất vào cuối dự án. & Dev\&Ops \\
+\hline
+\texttt{some-diagram-and-SRS} & Nhánh tích hợp chung. Ba vai đưa công việc hoàn thành vào đây qua Pull Request. & Dev\&Ops \\
+\hline
+\texttt{feature/frontend} & Nhánh riêng của thành viên FE. Chỉ được commit file trong \texttt{apps/web/}. & FE \\
+\hline
+\texttt{feature/backend} & Nhánh riêng của thành viên BE. Chỉ được commit file trong \texttt{apps/api/}. & BE \\
+\hline
+\texttt{feature/devops} & Nhánh riêng của thành viên Dev\&Ops. Quản lý \texttt{docs/}, \texttt{.github/}, \texttt{docker-compose.yml}, \texttt{render.yaml}. & Dev\&Ops \\
+\hline
+\end{tabularx}
+\caption{Chiến lược phân nhánh Git của nhóm BrewLite}
+\end{table}
+
+\textbf{Quy tắc bảo vệ nhánh:} Pull Request chỉ được merge khi pipeline CI trên
+GitHub Actions chạy thành công \texttt{api} và \texttt{web}. Mọi thành
+viên chỉ có thể push lên nhánh some hoặc main nếu được một thành viên khác duyệt.
+
+
+\subsubsection{Definition of Done (Tiêu chuẩn Hoàn thành)}
+
+Một công việc chỉ được xem là \textbf{hoàn thành (Done)} khi đáp ứng đầy đủ:
+
+\begin{enumerate}[label=\arabic*.]
+  \item Chạy được trên máy local, không gặp lỗi biên dịch.
+  \item Tất cả các bước Lint, Test và Build đều qua (CI báo xanh).
+  \item Mỗi tính năng có bài test tối thiểu đi kèm.
+  \item README của phần mình đã cập nhật cách chạy.
+  \item Chỉ thay đổi file nằm đúng trong khu vực quản lý của vai mình.
+  \item Người phụ trách đã tự chạy thử và kiểm chứng kết quả đúng.
+  \item Pull Request có mô tả lý do rõ ràng và đã được merge thành công vào \texttt{some-diagram-and-SRS}.
+\end{enumerate}
+
+% ------------------------------------------------------------
+\subsection{Task 4.2 -- Quản lý tài liệu}
+% ------------------------------------------------------------
+
+\subsubsection{Tổ chức tài liệu}
+
+Toàn bộ Task 1--3 được đưa vào thư mục \texttt{docs/} và quản lý qua Git:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Thư mục / Tệp} & \textbf{Nội dung} \\
+\hline
+\texttt{docs/requirements/} & Tài liệu Task 1: bối cảnh \& phạm vi (\texttt{context-and-scope.md}), SRS (\texttt{srs-task-1.2.md}), đặc tả use-case trọng tâm. \\
+\hline
+\texttt{docs/diagrams/} & Tài liệu Task 2: Activity diagram, Sequence diagram, Class diagram (cả tệp nguồn \texttt{.puml} và ảnh kết xuất \texttt{.svg}/\texttt{.png}). \\
+\hline
+\texttt{docs/architecture/} & Tài liệu Task 3: mô tả kiến trúc (\texttt{architecture.md}), 9 ADR trong \texttt{adr/}, Deployment diagram. \\
+\hline
+\texttt{docs/api-contract.md} & \textbf{Hợp đồng API} để FE và BE làm việc độc lập. \\
+\hline
+\texttt{docs/traceability-matrix.md} & Ma trận truy vết 5 cột liên kết yêu cầu, use-case, sơ đồ, API và test. \\
+\hline
+\texttt{docs/deployment.md} & Hướng dẫn triển khai đầy đủ lên Render Cloud. \\
+\hline
+\texttt{docs/release-notes-v1.0.0.md} & Release notes bản phát hành \texttt{v1.0.0}. \\
+\hline
+\texttt{docs/quy-uoc-git.md} & Quy ước phân nhánh, commit và Definition of Done. \\
+\hline
+\end{tabularx}
+\caption{Cấu trúc thư mục tài liệu \texttt{docs/}}
+\end{table}
+
+
+% ------------------------------------------------------------
+\subsection{Task 4.3 -- MVP Sprint 1}
+% ------------------------------------------------------------
+
+\subsubsection{Tính năng hoàn thành trong Sprint 1}
+
+Sprint 1 tập trung hoàn thành luồng xem menu (FR-01, FR-02)
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|l|X|}
+\hline
+\textbf{Lớp} & \textbf{Tính năng} & \textbf{Chi tiết hiện thực} \\
+\hline
+\multirow{3}{*}{Backend (API)} & \texttt{GET /products} & Trả về danh sách sản phẩm; hỗ trợ lọc theo tham số \texttt{category} (\texttt{COFFEE}, \texttt{TEA}, \texttt{MILK\_TEA}, \texttt{CAKE}), tìm kiếm theo từ khóa \texttt{q}; sắp xếp theo danh mục; tự động gắn nhãn \textit{Hết hàng} khi \texttt{stock = 0}. \\
+\cline{2-3}
+ & \texttt{GET /products/:id} & Trả về chi tiết một sản phẩm kèm đầy đủ \texttt{sizes}, \texttt{sugarLevels}, \texttt{iceLevels}, \texttt{toppings} cho món nước; mảng rỗng cho món bánh. Trả lỗi 404 nếu không tìm thấy. \\
+\cline{2-3}
+ & Database Seed & Seed idempotent nạp 12 sản phẩm (theo ID cố định trong hợp đồng) vào PostgreSQL bằng \texttt{upsert}. Chạy lại nhiều lần không nhân đôi dữ liệu. \\
+\hline
+\multirow{2}{*}{Frontend (UI)} & Trang Menu & Lưới sản phẩm responsive (Desktop-first), bộ lọc danh mục và thanh tìm kiếm theo tên món. \\
+\cline{2-3}
+ & Xử lý trạng thái UI & Ba trạng thái bắt buộc: \textbf{Loading} (hiệu ứng skeleton), \textbf{Empty} (thông báo khi không tìm thấy món), \textbf{Error} (thông báo khi mất kết nối API). \\
+\hline
+\end{tabularx}
+\caption{Các tính năng hoàn thành trong Sprint 1}
+\end{table}
+
+\subsubsection{Kết quả kiểm thử Sprint 1}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Mã Test} & \textbf{Nội dung kiểm thử} & \textbf{Kết quả} \\
+\hline
+API-T01 & Lấy danh sách sản phẩm: lọc theo \texttt{category}, tìm kiếm \texttt{q}, nhãn hết hàng khi \texttt{stock = 0}, sắp xếp danh mục. & \textbf{PASS} \\
+API-T02 & Lấy chi tiết sản phẩm: đủ \texttt{sizes}/\texttt{sugarLevels}/\texttt{iceLevels}/\texttt{toppings} cho món nước; mảng rỗng cho món bánh; lỗi 404 khi không tìm thấy. & \textbf{PASS} \\
+WEB-T01 & Giao diện Menu: lưới sản phẩm, lọc danh mục, ô tìm kiếm, nhãn ``Hết hàng'', trạng thái loading/empty/error. & \textbf{PASS} \\
+WEB-T02 & Modal chi tiết món: chọn Size, Đường, Đá, Topping, nhập Ghi chú; cập nhật giá tạm tính theo thời gian thực. & \textbf{PASS} \\
+\hline
+\end{tabularx}
+\caption{Kết quả kiểm thử Sprint 1}
+\end{table}
+
+% ------------------------------------------------------------
+\subsection{Task 4.4 -- Continuous Integration}
+% ------------------------------------------------------------
+
+\subsubsection{Cấu hình Pipeline CI}
+
+Pipeline CI được thiết lập trong tệp \texttt{.github/workflows/ci.yml}, tự động
+kích hoạt khi có Pull Request vào nhánh \texttt{some-diagram-and-SRS} hoặc \texttt{main}.
+Pipeline chạy \textbf{hai job song song} để rút ngắn thời gian phản hồi:
+
+\begin{figure}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Job} & \textbf{Các bước thực hiện (theo thứ tự)} \\
+\hline
+\texttt{api} & Checkout $\to$ Setup Node.js v26.13.0 / npm v11.20.0 $\to$ \texttt{npm ci} (Install) $\to$ \texttt{npm run lint} (ESLint) $\to$ \texttt{npm test} (Jest) $\to$ \texttt{npm run build} (NestJS dist) \\
+\hline
+\texttt{web} & Checkout $\to$ Setup Node.js v26.13.0 / npm v11.20.0 $\to$ \texttt{npm ci} (Install) $\to$ \texttt{npm run lint} (ESLint) $\to$ \texttt{npm test} (Vitest) $\to$ \texttt{npm run build} (Next.js, dùng \texttt{NEXT\_PUBLIC\_API\_URL} mock) \\
+\hline
+\end{tabularx}
+\caption{Chuỗi các bước trong pipeline CI}
+\end{figure}
+
+Chuỗi Quality Gate đầy đủ:
+\begin{center}
+\texttt{Install} $\rightarrow$ \texttt{Lint} $\rightarrow$ \texttt{Unit Test} $\rightarrow$ \texttt{Build}
+\end{center}
+
+\textbf{Quy tắc bắt buộc:} Pull Request không được phép merge nếu bất kỳ bước nào
+trong cả hai job thất bại. Điều này được thực thi bằng cơ chế Branch Protection Rules
+trên GitHub.
+
+\subsubsection{Minh chứng thực tế}
+
+\paragraph{Trường hợp Pipeline Phát hiện Lỗi (Failed):}
+
+Pull Request \#30 (\url{https://github.com/Thori2724/BrewLite-CNPM-nh-m-12/pull/30})
+là minh chứng cho cơ chế phát hiện lỗi tự động. Pipeline bắt được lỗi lint hoặc
+type-check trong mã nguồn và dừng lại ngay lập tức, ngăn không cho merge vào nhánh
+tích hợp.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{pipelinefailed.png}
+  \caption{Pipeline CI phát hiện lỗi --- Pull Request \#30 không được phép merge}
+\end{figure}
+
+\paragraph{Trường hợp Pipeline Thành công (Passed):}
+
+Pull Request \#32 (\url{https://github.com/Thori2724/BrewLite-CNPM-nh-m-12/pull/32})
+minh họa cả hai job \texttt{api} và \texttt{web} đều đạt tích xanh, Pull Request
+được phép merge.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{pipelineapisuccess.png}
+  \caption{Pipeline CI thành công --- Pull Request \#32 đủ điều kiện merge}
+\end{figure}
+
+% ============================================================
+\section{Task 5 -- Triển khai Sprint 2, CI/CD và Delivery}
+% ============================================================
+
+\textbf{Sprint Goal:} Hoàn thành luồng nghiệp vụ end-to-end từ đăng ký tài khoản
+đến theo dõi đơn hàng, tự động hóa đóng gói và triển khai bản production thực tế
+truy cập được qua HTTPS.
+
+% ------------------------------------------------------------
+\subsection{Task 5.1 -- Hoàn thiện MVP}
+% ------------------------------------------------------------
+
+\subsubsection{Các phân hệ hoàn thành trong Sprint 2 (Core MVP)}
+
+Sprint 2 hoàn thành toàn bộ luồng nghiệp vụ cốt lõi từ FR-03 đến FR-06, kết nối chặt chẽ giữa Frontend (Next.js) và Backend (NestJS) thông qua Hợp đồng API:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|l|X|}
+\hline
+\textbf{Mã YC} & \textbf{Phân hệ} & \textbf{Chi tiết hiện thực} \\
+\hline
+FR-03 & Giỏ hàng & Quản lý trạng thái giỏ hàng tập trung qua \texttt{CartContext} đồng bộ \texttt{localStorage}; tính giá tạm tính phía client theo Size và Topping; huy hiệu số lượng trên Navbar; hỗ trợ thêm, sửa số lượng và xóa món. \\
+\hline
+FR-04 & Xác thực (Auth) & \texttt{POST /auth/register} tạo tài khoản khách hàng mặc định; \texttt{POST /auth/login} cấp JWT thời hạn 24 giờ; mật khẩu băm bảo mật bcrypt (salt = 10); bảo vệ endpoint qua \texttt{JwtAuthGuard}. Chặn đăng nhập nếu tài khoản bị khóa (lỗi 403 Forbidden). \\
+\hline
+FR-05 & Đặt đơn \& Thanh toán & \texttt{POST /orders}: Server tự tính toán tổng tiền độc lập để chống gian lận; kiểm tra tồn kho còn bán (\texttt{stock > 0}); khởi tạo bản ghi đơn hàng với trạng thái \texttt{PENDING} trong một transaction ACID (\texttt{\$transaction}). \newline
+Giao diện thanh toán mô phỏng quét mã QR (hỗ trợ chọn Ví MoMo hoặc ZaloPay) với bộ đếm ngược 5 giây tự động xác nhận thành công (\texttt{PAID}), hoặc bấm nút thoát để mô phỏng thanh toán thất bại. Hỗ trợ cơ chế \texttt{Idempotency-Key} chống trùng lặp giao dịch. \\
+\hline
+FR-06 & Lịch sử \& Hủy đơn & \texttt{GET /orders/me} lấy danh sách đơn của khách; \texttt{GET /orders/:id} xem chi tiết tiến độ đơn kèm lịch sử thanh toán (kiểm tra quyền sở hữu, chặn người lạ bằng lỗi 404). \newline
+Khách hàng có thể tự bấm nút \textbf{Hủy đơn hàng} (\texttt{POST /orders/:id/cancel}) khi đơn ở các trạng thái \texttt{PENDING}, \texttt{PAYMENT\_FAILED} hoặc \texttt{PAID}. \\
+\hline
+\end{tabularx}
+\caption{Các phân hệ cốt lõi hoàn thành trong Sprint 2}
+\end{table}
+
+\subsubsection{Phân hệ mở rộng (Extended MVP --- Quản lý trạng thái đơn, món ăn và nhân viên)}
+
+Toàn bộ các phân hệ mở rộng theo Hợp đồng API Bản 2 dành cho Nhân viên quầy (\texttt{STAFF}) và Quản trị viên (\texttt{ADMIN}) đã được hiện thực hoàn chỉnh cả phía Backend và Frontend:
+
+\begin{enumerate}[label=\alph*.]
+  \item \textbf{Quản lý trạng thái đơn quầy Barista (FR-07):}
+  \begin{itemize}
+    \item \textbf{Backend:} Hiện thực endpoint \texttt{GET /orders} (lấy danh sách đơn toàn hệ thống) và \texttt{PATCH /orders/:id/status}. Bộ máy trạng thái (\textit{state machine}) kiểm soát chặt chẽ quy trình chuyển bước: \texttt{PAID} $\to$ \texttt{PREPARING} $\to$ \texttt{READY} $\to$ \texttt{COMPLETED}. Nhân viên có thể hủy đơn (\texttt{PAID} $\to$ \texttt{CANCELLED}) kèm thông báo hoàn tiền mô phỏng nếu phát hiện hết nguyên liệu đột xuất.
+    \item \textbf{Frontend:} Trang Bảng điều khiển Barista (\texttt{/staff}) hiển thị thẻ đơn hàng phân loại theo tab trạng thái, cho phép nhân viên chuyển trạng thái 1-chạm (nút \textit{Bắt đầu pha chế}, \textit{Sẵn sàng}, \textit{Hoàn thành}) và nút \textit{Hủy đơn} có hộp thoại xác nhận an toàn.
+  \end{itemize}
+
+  \item \textbf{Quản lý món và trạng thái bán (FR-08):}
+  \begin{itemize}
+    \item \textbf{Cơ chế Tạm hết món:} Bỏ quản lý số lượng tồn kho theo từng ly, chuẩn hóa quy ước \texttt{stock > 0} là Đang bán và \texttt{stock = 0} là Tạm hết. Cả nhân viên và Admin đều có quyền gạt công tắc nhanh qua API \texttt{PATCH /products/:id/availability}. Món tạm hết hiển thị mờ xám kèm nhãn ``Hết hàng'' trên Menu khách hàng; nếu khách cố tình đặt món vừa hết, hệ thống trả về mã lỗi \texttt{409 Conflict}.
+    \item \textbf{Quản trị sản phẩm (Admin):} Màn hình \texttt{/staff/products} cho phép Admin xem danh sách toàn bộ sản phẩm gồm cả món bị ẩn (\texttt{GET /products/manage}), tạo món mới (\texttt{POST /products}), cập nhật giá, tên, mô tả, ảnh và bật/tắt cờ ẩn/hiện (\texttt{isVisible}) qua \texttt{PATCH /products/:id}.
+  \end{itemize}
+
+  \item \textbf{Quản lý nhân viên và Kiểm soát quyền hạn (FR-10):}
+  \begin{itemize}
+    \item \textbf{Backend:} Bổ sung trường \texttt{isActive: Boolean} trong bảng \texttt{User}. Cung cấp API \texttt{GET /staff} cho Admin xem danh sách nhân sự seed sẵn và \texttt{PATCH /staff/:id/status} để Khóa / Mở khóa tài khoản nhân viên.
+    \item \textbf{Frontend:} Giao diện \texttt{/staff/employees} dành riêng cho Admin thao tác chuyển đổi trạng thái nhân viên. Khi tài khoản bị khóa, mọi yêu cầu API của nhân viên lập tức bị chặn với mã lỗi \texttt{403 Forbidden}, giao diện hiển thị cảnh báo tài khoản bị khóa (\texttt{AccountLockedNotice}) và tự động đăng xuất.
+  \end{itemize}
+
+  \item \textbf{Bảo vệ phân quyền (RBAC) và Điều hướng tự động:}
+  Phân cấp quyền hạn rõ ràng trên cả hai tầng: Backend xác thực bằng \texttt{RolesGuard}; Frontend sử dụng component \texttt{RoleRouteGuard} để bảo vệ khu vực \texttt{/staff}. Sau khi đăng nhập, hệ thống tự động điều hướng khách hàng (\texttt{CUSTOMER}) về trang chủ và nhân viên/quản trị viên (\texttt{STAFF}/\texttt{ADMIN}) vào khu vực \texttt{/staff}.
+\end{enumerate}
+
+\subsubsection{Khuyến mãi và tích điểm thành viên (FR-09, FR-11)}
+
+Hai chức năng này đã được triển khai, không còn là phạm vi tương lai:
+\begin{itemize}
+  \item \textbf{Khuyến mãi (FR-09):} Admin quản lý mã tại \texttt{/staff/promotions}
+  qua \texttt{GET/POST /promotions} và \texttt{PATCH /promotions/:id};
+  khách hàng kiểm tra mã bằng \texttt{POST /promotions/validate}. Khi tạo đơn,
+  server xác thực lại mã, tính mức giảm phần trăm hoặc số tiền cố định (có thể
+  giới hạn mức giảm), rồi lưu mã và số tiền giảm vào đơn.
+  \item \textbf{Tích điểm (FR-11):} Checkout lấy số dư qua
+  \texttt{GET /loyalty/me}, cho phép dùng điểm để giảm tiền (1 điểm tương đương
+  1.000 đồng, tổng thanh toán tối thiểu 1.000 đồng). Khi thanh toán thành công,
+  khách nhận 1 điểm cho mỗi 10.000 đồng thanh toán; thanh toán thất bại không
+  cộng điểm. Trang \texttt{/account} hiển thị số dư và tối đa 50 giao dịch gần
+  nhất. Hủy đơn hoàn lại điểm đã dùng và thu hồi điểm đã nhận, giới hạn theo số
+  dư hiện có để không làm số điểm âm.
+  \item \textbf{Theo dõi đơn:} Trang chi tiết tải trạng thái khi mở trang; khách
+  chủ động bấm ``Tải lại'' để lấy trạng thái mới. Hệ thống không dùng polling
+  tự động hoặc cập nhật đẩy thời gian thực.
+\end{itemize}
+
+\subsection{Task 5.2 -- Tích hợp và kiểm thử}
+% ------------------------------------------------------------
+
+\subsubsection{Chiến lược kiểm thử}
+
+Dự án áp dụng mô hình kim tự tháp kiểm thử với ba tầng:
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Unit Tests} --- kiểm thử từng đơn vị nghiệp vụ độc lập, chạy nhanh, không cần database.
+  \item \textbf{Integration Tests} --- kiểm thử API tích hợp với PostgreSQL thực tế, xác minh hành vi end-to-end ở tầng backend.
+  \item \textbf{End-to-End Tests} --- kiểm thử toàn bộ luồng người dùng từ Menu đến Lịch sử đơn thông qua HTTP calls thuần túy.
+\end{enumerate}
+
+\subsubsection{Backend Unit Tests (\texttt{apps/api/src/**/*.spec.ts})}
+
+Backend hiện có \textbf{159 unit tests} trong \textbf{10 test suite}. Lần chạy
+kiểm thử trong quá trình cập nhật báo cáo đạt \textbf{159/159 PASS}; các test
+bao phủ cả khuyến mãi và tích điểm:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Mã Test} & \textbf{Nội dung kiểm thử} & \textbf{Kết quả} \\
+\hline
+API-T01 & \texttt{products.service.spec.ts}: Lấy danh sách sản phẩm, lọc theo \texttt{category}, tìm kiếm từ khóa \texttt{q}, gắn nhãn hết hàng, Admin lấy danh sách món quản lý, Admin tạo và cập nhật thông tin món. & \textbf{PASS} \\
+\hline
+API-T02 & \texttt{products.service.spec.ts}: Chi tiết món nước (đầy đủ options size, đá, đường, topping), món bánh (danh sách tùy chọn rỗng), xử lý lỗi 404 khi không tìm thấy món. & \textbf{PASS} \\
+\hline
+API-T03 & \texttt{auth.service.spec.ts}: Đăng ký tài khoản (băm bcrypt, gán role CUSTOMER, bắt lỗi 409 trùng email), đăng nhập (cấp JWT 24h, bắt lỗi 401 sai mật khẩu, chặn lỗi 403 khi tài khoản nhân viên bị khóa \texttt{isActive = false}). & \textbf{PASS} \\
+\hline
+API-T04 & \texttt{order-pricing.spec.ts}: Server tự tính toán tiền = giá gốc + phụ thu size + tổng topping $\times$ số lượng; kiên quyết từ chối giá do client tự gửi lên. & \textbf{PASS} \\
+\hline
+API-T05 & \texttt{order-status.spec.ts}: \texttt{validateTransition()} kiểm tra tính hợp lệ của máy trạng thái: cho phép chuyển \texttt{PAID $\to$ PREPARING $\to$ READY $\to$ COMPLETED}, cho phép hủy từ \texttt{PAID}, chặn đứng mọi hành vi lùi hoặc nhảy cóc trạng thái bất hợp lệ. & \textbf{PASS} \\
+\hline
+API-T06 & \texttt{orders.service.spec.ts}: Tạo đơn hàng trong Prisma transaction ACID, kiểm tra món còn bán (\texttt{stock > 0}), sinh mã đơn tăng dần, bắt lỗi 409 Conflict khi món tạm hết. & \textbf{PASS} \\
+\hline
+API-T07 & \texttt{orders.service.spec.ts}: Khách hàng hủy đơn (\texttt{PENDING}, \texttt{PAYMENT\_FAILED}, \texttt{PAID}); nhân viên hủy đơn; từ chối hủy khi đơn đang pha chế hoặc đã hoàn thành. & \textbf{PASS} \\
+\hline
+API-T08 & \texttt{orders.service.spec.ts}: Lấy danh sách đơn cá nhân (\texttt{GET /orders/me}), chi tiết đơn kèm lịch sử (\texttt{GET /orders/:id}), bảo vệ quyền sở hữu (trả lỗi 404 với user lạ); nhân viên lấy danh sách toàn bộ đơn (\texttt{GET /orders}). & \textbf{PASS} \\
+\hline
+API-T09 & \texttt{payments.service.spec.ts}: Cơ chế \texttt{Idempotency-Key} theo người dùng, trạng thái thanh toán, cộng điểm đúng một lần khi \texttt{SUCCESS}, không cộng khi thất bại hoặc request bị trùng. & \textbf{PASS} \\
+\hline
+API-T10 & \texttt{staff.service.spec.ts}: Admin lấy danh sách nhân sự quầy; cập nhật trạng thái Khóa / Mở khóa tài khoản (\texttt{isActive}); kiểm tra xác thực quyền truy cập. & \textbf{PASS} \\
+\hline
+API-T11 & \texttt{app.controller.spec.ts}: Endpoint kiểm tra sức khỏe hệ thống (\texttt{GET /health}) trả về HTTP 200 \texttt{\{ status: "ok" \}}. & \textbf{PASS} \\
+\hline
+API-T12 & \texttt{promotions.service.spec.ts}: Admin tạo/cập nhật mã; chuẩn hóa và kiểm tra mã trùng; khách xác thực mã còn hiệu lực; tính giảm giá phần trăm/cố định và xử lý mã không tồn tại hoặc bị tắt. & \textbf{PASS} \\
+\hline
+API-T13 & \texttt{loyalty.service.spec.ts}, \texttt{orders.service.spec.ts}: Truy vấn số dư/lịch sử; dùng điểm, giới hạn tổng thanh toán; hoàn điểm đã dùng và thu hồi điểm đã cộng khi hủy đơn. & \textbf{PASS} \\
+\hline
+\end{tabularx}
+\caption{Danh mục Backend Unit Tests (159 tests / 10 suites)}
+\end{table}
+
+\subsubsection{Backend Integration Tests (\texttt{apps/api/test/**/*.e2e-spec.ts})}
+
+Các bài kiểm thử tích hợp sử dụng PostgreSQL. Trong lần xác minh báo cáo này,
+PostgreSQL local không chạy nên sáu suite (bảy nhóm truy vết; suite orders
+được tách thành hai nhóm nghiệp vụ) chưa được thực thi; trạng
+thái được ghi rõ là \textbf{NOT RUN}, không tính vào kết quả PASS.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Mã Test} & \textbf{Nội dung kiểm thử} & \textbf{Kết quả} \\
+\hline
+INT-T01 & \texttt{orders.e2e-spec.ts}: Kiểm tra xác thực JWT, tạo đơn hàng trong transaction, kiểm tra điều kiện tồn kho, tự động sinh mã đơn và rollback khi có lỗi. & \textbf{NOT RUN} \\
+\hline
+INT-T02 & \texttt{payments.e2e-spec.ts}: Kiểm thử cơ chế \texttt{Idempotency-Key}, đơn chuyển \texttt{PAYMENT\_FAILED} khi gặp tài khoản lỗi và cho phép thử lại với key mới thành công \texttt{PAID}. & \textbf{NOT RUN} \\
+\hline
+INT-T03 & \texttt{orders.e2e-spec.ts}: Khách hàng chỉ truy cập được đơn của chính mình; kiểm thử endpoint khách hủy đơn hợp lệ, bao gồm xử lý điểm khi hủy. & \textbf{NOT RUN} \\
+\hline
+INT-T04 & \texttt{staff-flow.e2e-spec.ts}: Tích hợp luồng Staff \& Admin: đăng nhập, cập nhật trạng thái đơn, quản lý món, khóa tài khoản nhân viên và xác minh quyền truy cập. & \textbf{NOT RUN} \\
+\hline
+INT-T05 & \texttt{promotions.e2e-spec.ts}: Tích hợp phân quyền quản lý/kiểm tra mã, áp dụng giảm giá khi tạo đơn, kiểm tra mã không hợp lệ hoặc ngừng hoạt động. & \textbf{NOT RUN} \\
+\hline
+INT-T06 & \texttt{loyalty.e2e-spec.ts}: Tích hợp dùng điểm, cộng điểm sau thanh toán thành công, truy vấn lịch sử và hoàn/thu hồi điểm khi hủy đơn. & \textbf{NOT RUN} \\
+\hline
+INT-T07 & \texttt{app.e2e-spec.ts}: Kiểm tra API khởi động và endpoint health qua HTTP. & \textbf{NOT RUN} \\
+\hline
+\end{tabularx}
+\caption{Danh mục Backend Integration Tests (6 suites, 7 nhóm truy vết)}
+\end{table}
+
+\subsubsection{Frontend Component \& Unit Tests (\texttt{apps/web/\_\_tests\_\_/})}
+
+Bộ kiểm thử giao diện người dùng trên Next.js sử dụng Vitest và React Testing Library:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Mã Test} & \textbf{Nội dung kiểm thử} & \textbf{Kết quả} \\
+\hline
+WEB-T01 & Giao diện Menu: Lưới sản phẩm, lọc danh mục, tìm kiếm, nhãn ``Hết hàng'' khi món tạm hết, trạng thái loading/empty/error. & \textbf{NOT RUN} \\
+\hline
+WEB-T02 & Modal chi tiết: Tùy chọn Size, Đường, Đá, Topping, Ghi chú; tự động cập nhật giá tạm tính realtime. & \textbf{NOT RUN} \\
+\hline
+WEB-T03 & Giỏ hàng: Thêm món, sửa số lượng, xóa món, tính tổng tiền, đồng bộ tự động với \texttt{localStorage}. & \textbf{NOT RUN} \\
+\hline
+WEB-T04 & Luồng đặt hàng Checkout: Chọn phương thức nhận hàng, xử lý khi nhận mã lỗi 409 Conflict (món bị tạm hết). & \textbf{NOT RUN} \\
+\hline
+WEB-T05 & Xác thực Đăng nhập / Đăng ký: Kiểm tra tính hợp lệ của form (validation), lưu trữ JWT token, hiển thị thông tin người dùng trên Header. & \textbf{NOT RUN} \\
+\hline
+WEB-T06 & Thanh toán QR mô phỏng: Hiển thị mã QR MoMo/ZaloPay, đồng hồ đếm ngược 5 giây tự động hoàn tất giao dịch, nút thoát mô phỏng hủy. & \textbf{NOT RUN} \\
+\hline
+WEB-T07 & Lịch sử \& Theo dõi đơn: Hiển thị mốc trạng thái trực quan, chi tiết thanh toán, nút tải lại dữ liệu (không polling), nút cho phép khách tự hủy đơn. & \textbf{NOT RUN} \\
+\hline
+WEB-T08 & Trang tài khoản cá nhân: Hiển thị hồ sơ và số dư/lịch sử điểm của khách hàng tại \texttt{/account}. & \textbf{NOT RUN} \\
+\hline
+WEB-T09 & Phân quyền \& Điều hướng: Kiểm tra chuyển hướng sau đăng nhập theo vai trò (Customer về Menu, Staff/Admin vào \texttt{/staff}); xử lý thông báo tài khoản bị khóa và tự động đăng xuất. & \textbf{NOT RUN} \\
+\hline
+WEB-T10 & Bảng điều khiển Barista (\texttt{/staff}): Lọc đơn theo tab, các nút thao tác chuyển trạng thái đơn một chạm, nút hủy đơn có popup xác nhận. & \textbf{NOT RUN} \\
+\hline
+WEB-T11 & Quản lý sản phẩm (\texttt{/staff/products}): Nút gạt chuyển trạng thái Đang bán / Tạm hết; Admin tạo và chỉnh sửa món, bật/tắt cờ ẩn hiện. & \textbf{NOT RUN} \\
+\hline
+WEB-T12 & Quản lý nhân viên (\texttt{/staff/employees}): Admin xem danh sách nhân sự quầy và bật/tắt công tắc Khóa tài khoản. & \textbf{NOT RUN} \\
+\hline
+WEB-T13 & Khuyến mãi: Khách nhập và áp dụng mã tại checkout; giao diện Admin tạo, cập nhật và bật/tắt khuyến mãi. & \textbf{NOT RUN} \\
+\hline
+WEB-T14 & Tích điểm: Checkout hiển thị số dư, tính điểm sử dụng; tài khoản khách hiển thị số dư và lịch sử, có thể tải lại khi cần. & \textbf{NOT RUN} \\
+\hline
+\end{tabularx}
+\caption{Danh mục Frontend Component Tests}
+\end{table}
+
+\subsubsection{End-to-End Tests (\texttt{tests/e2e-order-flow.test.mjs})}
+
+Bộ kiểm thử gồm 16 test case E2E (được gom theo các chặng bên dưới), chạy qua
+Node.js native test runner. Lần xác minh này chưa chạy E2E vì API local không
+được khởi động; kết quả được ghi là \textbf{NOT RUN}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Mã} & \textbf{Kịch bản} & \textbf{Kết quả} \\
+\hline
+E2E-T00 & Bước 1 -- Kiểm tra kết nối: \texttt{GET /health} $\to$ HTTP 200 \texttt{\{status: "ok"\}}. & \textbf{NOT RUN} \\
+\hline
+E2E-T01 & Bước 2 -- Xem Menu: \texttt{GET /products} $\geq$ 12 món; lọc danh mục \texttt{TEA}; tìm kiếm từ khóa. & \textbf{NOT RUN} \\
+\hline
+E2E-T02 & Bước 3 -- Chi tiết món: Món nước có đủ size/đường/đá/topping; món bánh danh sách tùy chọn rỗng. & \textbf{NOT RUN} \\
+\hline
+E2E-T03 & Bước 4 -- Tạo giỏ hàng: Tập hợp món nước có tùy chọn topping và món bánh. & \textbf{NOT RUN} \\
+\hline
+E2E-T04 & Bước 5 -- Đăng ký \& Đăng nhập: Tạo tài khoản ngẫu nhiên, lấy JWT token 24 giờ. & \textbf{NOT RUN} \\
+\hline
+E2E-T05 & Bước 6 -- Đặt đơn: Tạo đơn \texttt{PENDING}, server tự tính tiền; kiểm tra chặn lỗi 409 khi món tạm hết. & \textbf{NOT RUN} \\
+\hline
+E2E-T06 & Bước 7 -- Thanh toán \& Idempotency: Tài khoản đuôi \texttt{0000} $\to$ \texttt{PAYMENT\_FAILED}; key mới $\to$ \texttt{PAID}; replay key cũ $\to$ 200 OK. & \textbf{NOT RUN} \\
+\hline
+E2E-T07 & Bước 8 -- Tra cứu \& Lịch sử: \texttt{GET /orders/:id} xem lịch sử thanh toán; \texttt{GET /orders/me} lấy đơn mới nhất; khách chủ động tải lại, chặn người lạ xem đơn (404). & \textbf{NOT RUN} \\
+\hline
+\end{tabularx}
+\caption{Danh mục End-to-End Tests (16 test case trong 8 chặng)}
+\end{table}
+
+\paragraph{Kết quả chạy lệnh trong lần xác minh báo cáo:}
+\begin{itemize}
+  \item \texttt{apps/api: npm.cmd test -- --runInBand}: \textbf{PASS},
+  10 suites / 159 tests.
+  \item \texttt{apps/api: npm.cmd run build}: \textbf{PASS}.
+  \item \texttt{apps/web: npm.cmd test -- --reporter=default}: chưa chạy được
+  vì Vitest chưa có trong \texttt{node\_modules}; bảng Frontend ghi
+  \textbf{NOT RUN}.
+  \item Backend integration: \textbf{NOT RUN}, PostgreSQL local không hoạt
+  động (cổng 5432 không lắng nghe; Docker daemon không sẵn sàng).
+  \item \texttt{node --test tests/e2e-order-flow.test.mjs}:
+  \textbf{NOT RUN}, API local chưa được khởi động.
+\end{itemize}
+
+Tệp \texttt{docker-compose.yml} ở thư mục gốc khởi tạo đầy đủ ba dịch vụ bằng
+một lệnh duy nhất:
+
+\begin{itemize}
+  \item \textbf{\texttt{postgres}}: PostgreSQL 16 với volume \texttt{postgres\_data} bền
+        vững qua các lần khởi động lại; có cơ chế healthcheck kiểm tra kết nối.
+  \item \textbf{\texttt{api}}: NestJS API chạy ở cổng 3001; tự động chạy migration
+        và seed 12 sản phẩm khi khởi động local.
+  \item \textbf{\texttt{web}}: Next.js Frontend chạy ở cổng 3000; đọc địa chỉ API
+        từ biến môi trường \texttt{NEXT\_PUBLIC\_API\_URL}.
+\end{itemize}
+
+\subsubsection{Health Endpoint}
+
+API cung cấp endpoint kiểm tra sức khỏe hệ thống:
+\begin{center}
+\texttt{GET /health} $\to$ \texttt{\{status: "ok"\}} (HTTP 200)
+\end{center}
+Endpoint này được dùng trong smoke test CI/CD và cả kiểm thử E2E (E2E-T00).
+
+% ------------------------------------------------------------
+\subsection{Task 5.3 -- Continuous Delivery/Deployment}
+% ------------------------------------------------------------
+
+\subsubsection{Kiến trúc Pipeline CD}
+
+Pipeline CD được cấu hình trong \texttt{.github/workflows/cd.yml}, kích hoạt khi
+có push/tag vào nhánh \texttt{some-diagram-and-SRS} hoặc \texttt{main}, và hỗ trợ
+kích hoạt thủ công (\texttt{workflow\_dispatch}) với các tùy chọn bật/tắt migration
+và smoke test. Toàn bộ pipeline gồm \textbf{5 giai đoạn tuần tự}:
+
+\begin{center}
+\small
+\texttt{Push / Tag}
+$\to$ \texttt{Quality Gate}
+$\to$ \texttt{Docker Build \& GHCR}
+$\to$ \texttt{DB Migration}
+$\to$ \texttt{Deploy Render}
+$\to$ \texttt{Smoke Test}
+\end{center}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|c|l|X|}
+\hline
+\textbf{Giai đoạn} & \textbf{Job} & \textbf{Mô tả chi tiết} \\
+\hline
+1 & \texttt{quality-gate-api} \& \texttt{quality-gate-web} & Chạy song song: \texttt{npm ci} $\to$ \texttt{lint} $\to$ \texttt{test} $\to$ \texttt{build} cho cả hai ứng dụng. Bất kỳ lỗi nào dừng toàn bộ pipeline. \\
+\hline
+2 & \texttt{build-push-registry} & Đóng gói hai Docker image (API và Web). Gắn tag: commit SHA ngắn (\texttt{sha-xxxxxxx}), \texttt{latest} và semantic version nếu là tag \texttt{v*.*.*}. Đẩy lên GHCR (\texttt{ghcr.io/thori2724/brewlite-api} và \texttt{brewlite-web}) bằng quyền \texttt{GITHUB\_TOKEN}. \\
+\hline
+3 & \texttt{database-migration} & Chạy \texttt{npx prisma migrate deploy} từ CI kết nối trực tiếp Render PostgreSQL qua secret \texttt{RENDER\_EXTERNAL\_DATABASE\_URL}. Nếu migration lỗi, dừng pipeline, không tiến hành deploy. \\
+\hline
+4 & \texttt{deploy-production} & Gọi Render Deploy Hook (\texttt{RENDER\_API\_DEPLOY\_HOOK}, \texttt{RENDER\_WEB\_DEPLOY\_HOOK}) qua HTTP POST. Kiểm tra mã phản hồi: nếu không phải 2xx thì báo lỗi và dừng pipeline. \\
+\hline
+5 & \texttt{smoke-test} & Gửi \texttt{GET /health} với tối đa 10 lần retry (mỗi lần chờ 15 giây, hỗ trợ cold start Free Tier Render). Kiểm tra Web trả về HTTP 2xx. Nếu thất bại, pipeline báo lỗi và yêu cầu rollback. \\
+\hline
+\end{tabularx}
+\caption{Năm giai đoạn của pipeline CD}
+\end{table}
+
+\subsubsection{Quy trình Rollback}
+
+Hệ thống cung cấp ba cơ chế hoàn nguyên khi phát sinh sự cố:
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Rollback 1-click trên Render Dashboard:} Vào tab \textit{Deploys}
+        $\to$ chọn bản deploy ổn định $\to$ bấm \textit{Rollback to this deploy}
+        (hoặc \textit{Re-deploy}).
+
+  \item \textbf{Rollback qua GitHub Actions (\texttt{rollback.yml}):} Vào tab
+        \textit{Actions} $\to$ chọn workflow \textit{Rollback Deployment} $\to$
+        bấm \textit{Run workflow} $\to$ chọn dịch vụ cần rollback
+        (\texttt{all} / \texttt{api} / \texttt{web}), nhập lý do và commit cần phục hồi.
+
+  \item \textbf{Khắc phục lỗi Database Schema:} Nếu sự cố do migration, chạy
+        lệnh sau từ máy phát triển qua External Database URL:
+\begin{lstlisting}[language=bash, basicstyle=\ttfamily\small]
+  DATABASE_URL="<RENDER_EXTERNAL_DATABASE_URL>" \
+    npx prisma migrate resolve --rolled-back <ten_migration_loi>
+\end{lstlisting}
+\end{enumerate}
+
+\subsubsection{Danh sách GitHub Secrets cần thiết lập}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Secret} & \textbf{Giá trị và mục đích} \\
+\hline
+\texttt{RENDER\_EXTERNAL\_DATABASE\_URL} & External Database URL của \texttt{brewlite-db} trên Render; dùng để chạy migration từ CI. \\
+\hline
+\texttt{RENDER\_API\_DEPLOY\_HOOK} & Deploy Hook URL của \texttt{brewlite-api}; kích hoạt triển khai qua HTTP POST. \\
+\hline
+\texttt{RENDER\_WEB\_DEPLOY\_HOOK} & Deploy Hook URL của \texttt{brewlite-web}; kích hoạt triển khai qua HTTP POST. \\
+\hline
+\texttt{PRODUCTION\_API\_URL} & Domain công khai API (\texttt{https://brewlite-api.onrender.com}); dùng trong smoke test. \\
+\hline
+\texttt{PRODUCTION\_WEB\_URL} & Domain công khai Web (\texttt{https://brewlite-web.onrender.com}); dùng trong smoke test. \\
+\hline
+\end{tabularx}
+\caption{Danh sách GitHub Secrets cho pipeline CD}
+\end{table}
+
+% ------------------------------------------------------------
+\subsection{Task 5.4 -- Triển khai và bàn giao}
+% ------------------------------------------------------------
+
+\subsubsection{Thông tin môi trường Production}
+
+Hệ thống BrewLite được triển khai thực tế trên nền tảng \textbf{Render Cloud Platform}
+theo kiến trúc 3 dịch vụ độc lập được quản lý tập trung qua Blueprint \texttt{render.yaml}:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Dịch vụ} & \textbf{Chi tiết} & \textbf{URL / Kết nối} \\
+\hline
+\texttt{brewlite-web} & Render Web Service (Docker), Next.js 16, cổng 10000, biến \texttt{NEXT\_PUBLIC\_API\_URL} truyền lúc build. & \url{https://brewlite-web-6sml.onrender.com} (HTTPS) \\
+\hline
+\texttt{brewlite-api} & Render Web Service (Docker), NestJS 11, cổng 10000, khởi động bằng \texttt{node dist/main}. & \url{https://brewlite-api-aj31.onrender.com} (HTTPS) \\
+\hline
+\texttt{brewlite-api} & Health Check endpoint. & \url{https://brewlite-api-aj31.onrender.com/health} \\
+\hline
+\texttt{brewlite-db} & Render Managed PostgreSQL 16, lưu trữ bền vững. & Mạng nội bộ Render, cổng 5432 \textbf{đóng} đối với Internet. \\
+\hline
+\end{tabularx}
+\caption{Thông tin môi trường Production trên Render}
+\end{table}
+
+ Render Free Tier tự động tạm dừng dịch vụ sau
+15 phút không có request. Lần truy cập đầu tiên mất khoảng 40--50 giây để khởi động
+lại . Cơ chế này đã được tính đến trong smoke test với 10 lần retry.
+
+\subsubsection{Bảo mật Secret}
+
+\begin{itemize}
+  \item Không có secret, mật khẩu hoặc khóa truy cập nào được lưu trong repository
+        hoặc log CI.
+  \item Biến môi trường nhạy cảm (\texttt{JWT\_SECRET}, \texttt{DATABASE\_URL}) được
+        quản lý tập trung qua Render Environment Variables và GitHub Actions Secrets.
+  \item Thông tin tài khoản ngân hàng chỉ lưu 4 số cuối
+        (\texttt{accountLast4}), không bao giờ ghi log số đầy đủ.
+  \item Database PostgreSQL không mở cổng 5432 ra Internet; chỉ kết nối nội bộ trong
+        mạng riêng của Render.
+\end{itemize}
+
+\subsubsection{Phiên bản phát hành và tài liệu bàn giao}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Hạng mục} & \textbf{Nội dung} \\
+\hline
+Phiên bản & \texttt{v1.0.0} --- phiên bản chính thức, phát hành ngày 12/11/2026. \\
+\hline
+Release Notes & \texttt{docs/release-notes-v1.0.0.md}: tổng quan bản phát hành, danh sách tính năng, kiến trúc, URL production, hướng dẫn nghiệm thu nhanh. \\
+\hline
+README & \texttt{README.md}: hướng dẫn chạy local, migration, seed, build, Docker, test và rollback. \\
+\hline
+Hướng dẫn triển khai & \texttt{docs/deployment.md}: các bước thiết lập Render Dashboard, cấu hình CORS, chạy migration từ local và quy trình rollback. \\
+\hline
+Kiểm tra production & \texttt{.\textbackslash tests\textbackslash smoke-test.ps1}: tự động kiểm tra 4 chỉ số (API health, DB \& 12 món, Web, CORS). \\
+\hline
+Kiểm tra E2E production & \texttt{.\textbackslash tests\textbackslash run-e2e.ps1 -ApiUrl <URL>}: 16 kịch bản kiểm thử end-to-end trên môi trường thực. \\
+\hline
+\end{tabularx}
+\caption{Hồ sơ tài liệu bàn giao}
+\end{table}
+
+\subsubsection{Hướng dẫn Nghiệm thu cho Người Kiểm thử Độc lập}
+
+\paragraph{Danh sách tài khoản Demo có sẵn trên Production:}
+Mật khẩu chung cho tất cả các tài khoản demo là \textbf{\texttt{demo123@}} (được nạp sẵn qua cơ chế database seed, tham chiếu Mục 8.3 Hợp đồng API):
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|l|l|X|}
+\hline
+\textbf{Vai trò} & \textbf{Email đăng nhập} & \textbf{Mật khẩu} & \textbf{Quyền hạn \& Chức năng kiểm thử} \\
+\hline
+\textbf{Quản trị viên (Admin)} & \texttt{quanly@example.com} & \texttt{demo123@} & Toàn quyền hệ thống: Quản lý món (\texttt{/staff/products}), Thêm/Sửa/Ẩn món, Quản lý \& Khóa nhân sự (\texttt{/staff/employees}), Quản lý đơn quầy (\texttt{/staff}). \\
+\hline
+\textbf{Nhân viên quầy (Barista)} & \texttt{nhanvien1@example.com} & \texttt{demo123@} & Quản lý đơn hàng quầy (\texttt{/staff}), chuyển mốc pha chế (\texttt{PAID $\to$ PREPARING $\to$ READY $\to$ COMPLETED}), hủy đơn thiếu món, gạt món tạm hết. \\
+\hline
+\textbf{Nhân viên 3 (Bị khóa)} & \texttt{nhanvien3@example.com} & \texttt{demo123@} & Tài khoản bị khóa (\texttt{isActive = false}) dùng để kiểm thử tính năng chặn đăng nhập với mã lỗi \texttt{403 Forbidden}. \\
+\hline
+\textbf{Khách hàng (Customer)} & \texttt{khach@example.com} & \texttt{demo123@} & Xem menu, đặt hàng, quét QR thanh toán, xem lịch sử đơn (\texttt{/orders}) và tự hủy đơn. \\
+\hline
+\end{tabularx}
+\caption{Danh sách tài khoản Demo phục vụ nghiệm thu hệ thống}
+\end{table}
+
+\paragraph{Cách A -- Trải nghiệm trực tiếp trên Production (Nhanh nhất):}
+\begin{enumerate}[label=\arabic*.]
+  \item Mở trình duyệt truy cập: \url{https://brewlite-web-6sml.onrender.com}.
+  \item Đăng nhập bằng một trong các tài khoản demo ở bảng trên (hoặc bấm \textit{Đăng ký} tạo tài khoản mới).
+  \item Chọn đồ uống, tùy chỉnh size/đường/đá/topping và bấm \textit{Thêm vào giỏ}.
+  \item Vào Giỏ hàng $\to$ bấm \textit{Tiến hành đặt đơn} $\to$ chọn hình thức nhận (\textit{Tại quầy} hoặc \textit{Mang đi}).
+  \item Màn hình hiển thị mã QR thanh toán mô phỏng (ZaloPay/MoMo) kèm đồng hồ đếm ngược 5 giây. Chờ hết 5 giây hệ thống sẽ tự động hoàn tất thanh toán thành công (\texttt{PAID}), hoặc bấm nút \textit{Thoát / Hủy thanh toán} để mô phỏng lỗi (\texttt{PAYMENT\_FAILED}).
+  \item Xem trạng thái đơn hàng trên thanh tiến trình và tra cứu danh sách đơn tại trang \textit{Đơn của tôi} (\texttt{/orders}).
+  \item Chạy kịch bản kiểm tra tự động trên PowerShell (khuyên dùng tiền tố Bypass trên Windows): \newline
+  \texttt{powershell -ExecutionPolicy Bypass -File .\textbackslash tests\textbackslash smoke-test.ps1}
+\end{enumerate}
+
+\paragraph{Cách B -- Clone và chạy từ mã nguồn ở Local:}
+\begin{enumerate}[label=\arabic*.]
+  \item Clone repo: \texttt{git clone https://github.com/Thori2724/BrewLite-CNPM-nh-m-12.git}
+  \item Tạo file cấu hình: \texttt{Copy-Item .env.example .env}
+  \item Khởi động database: \texttt{docker compose up -d}
+  \item Cài đặt và chạy API (PowerShell tại \texttt{apps/api}): \texttt{npm.cmd install \&\& npm.cmd run start:dev}
+  \item Cài đặt và chạy Web (PowerShell tại \texttt{apps/web}): \texttt{npm.cmd install \&\& npm.cmd run dev}
+  \item Truy cập \url{http://localhost:3000} và thực hiện toàn bộ luồng.
+\end{enumerate}
+
+\subsubsection{Sprint Review \& Retrospective}
+
+\paragraph{Video Demo Nghiệm thu Hệ thống:}
+Hệ thống đã được quay video demo nghiệm thu thực tế độ phân giải cao, minh họa trọn vẹn luồng nghiệp vụ của cả 3 vai trò (Khách hàng, Barista, Quản trị viên):
+\begin{itemize}
+    \item \textbf{Đường dẫn Video Demo (Google Drive):} \newline
+    \url{https://drive.google.com/file/d/1ee_Dqq-_FKyyMiGw4DBG6gHpICcD7xKM/view?usp=sharing}
+    \item \textbf{Tài liệu Tổng kết Chi tiết:} Xem tệp \texttt{docs/sprint-retrospective.md} trong kho mã nguồn.
+\end{itemize}
+
+\paragraph{Sprint Review:}
+Bản phát hành \texttt{v1.0.0} hiện thực 11 yêu cầu chức năng Must (FR-01--FR-11), gồm khuyến mãi và tích điểm. Lần xác minh báo cáo này chạy thành công 159 backend unit tests trong 10 suite; các suite cần PostgreSQL local và API đang chạy được ghi riêng là chưa chạy, không tính là PASS. Quy trình CI/CD và môi trường Render được mô tả trong các mục triển khai tương ứng.
+
+\paragraph{Retrospective:}
+\begin{itemize}
+  \item \textbf{Điểm tốt (What Went Well):} Hợp đồng API đóng vai trò ``nguồn sự thật'' giúp 3 vai (FE, BE, DevOps) làm việc song song hoàn toàn độc lập mà không xảy ra xung đột mã nguồn. Cơ chế Quality Gate trong CI và Smoke Test trong CD giúp phát hiện sớm mọi lỗi gãy build ngay tại Pull Request.
+  \item \textbf{Trở ngại \& Cải tiến (What Didn't Go Well):} Ban đầu nhóm thiết kế triển khai AWS phức tạp và gặp rào cản thanh toán quốc tế; nhóm đã linh hoạt chuyển sang PaaS Render theo ADR-009 giúp tiết kiệm thời gian vận hành. Gói Render Free Tier có thời gian khởi động (cold start 40--50s) đã được xử lý bằng cơ chế retry thông minh trong smoke test.
+\end{itemize}
+
+% ============================================================
+\section{Truy vết}
+% ============================================================
+
+% ------------------------------------------------------------
+\subsection{Truy vết bắt buộc}
+% ------------------------------------------------------------
+
+Ma trận truy vết liên kết trực tiếp từng mã yêu cầu đến use-case/user story,
+sơ đồ thiết kế, mã nguồn/API và bộ kiểm thử. Nguồn gốc: \texttt{docs/traceability-matrix.md}.
+
+\subsubsection{Ma trận Truy vết Yêu cầu Chức năng}
+
+\begin{longtable}{|p{1.1cm}|p{2.7cm}|p{2.1cm}|p{4.0cm}|p{2.5cm}|}
+\hline
+\textbf{Mã YC} & \textbf{Use-case / User Story} & \textbf{Thiết kế Sơ đồ} & \textbf{Hiện thực mã nguồn} & \textbf{Kiểm thử} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\caption{Ma trận Truy vết Yêu cầu Chức năng (Đồng bộ chuẩn SRS)}
+\endlastfoot
+
+\textbf{FR-01} &
+US-01 / UC-02 \newline Xem menu \& tìm kiếm sản phẩm &
+Activity-01 \newline Class-01 \newline C4-Container &
+\texttt{GET /products} \newline \texttt{ProductService.findAll} \newline \path{apps/web/app/page.tsx} &
+API-T01 \newline WEB-T01 \newline E2E-T01 \\
+\hline
+
+\textbf{FR-02} &
+US-02 / UC-02 \newline Chi tiết món \& tùy chỉnh options &
+Activity-01 \newline Class-01 \newline ADR-002, ADR-003 &
+\texttt{GET /products/:id} \newline \texttt{ProductService.findOne} \newline \path{apps/web/app/menu/[id]} &
+API-T02 \newline WEB-T02 \newline E2E-T02 \\
+\hline
+
+\textbf{FR-03} &
+US-03 / UC-01 \newline Giỏ hàng \& tính giá tạm tính &
+Activity-01 \newline Class-01 \newline ADR-008 &
+\texttt{CartContext.tsx} \newline \path{apps/web/app/cart/page.tsx} \newline Badge trên Header &
+WEB-T03 \newline WEB-T04 \newline E2E-T03 \\
+\hline
+
+\textbf{FR-04} &
+US-04 / UC-03 \newline Đăng ký, đăng nhập JWT, bcrypt &
+Activity-01 \newline Class-01 \newline ADR-004 &
+\texttt{POST /auth/register} \newline \texttt{POST /auth/login} \newline \texttt{AuthService}, \texttt{JwtAuthGuard} \newline \path{apps/web/app/login}, \path{apps/web/app/register} &
+API-T03 \newline WEB-T05 \newline E2E-T04 \\
+\hline
+
+\textbf{FR-05} &
+US-05 / UC-01 \newline Đặt đơn ACID \& Thanh toán QR mô phỏng &
+Activity-01 \newline Sequence-01 \newline Class-01 \newline ADR-003, ADR-005 &
+\texttt{POST /orders} (tính giá server) \newline \texttt{POST /payments} (Idempotency) \newline \path{apps/web/app/checkout} \newline \texttt{QrPaymentScreen.tsx} &
+API-T04, API-T06 \newline API-T09 \newline INT-T01, INT-T02 \newline WEB-T04, WEB-T06 \newline E2E-T05, E2E-T06 \\
+\hline
+
+\textbf{FR-06} &
+US-06 / UC-04 \newline Lịch sử đơn, chủ động tải lại trạng thái \& khách hàng hủy đơn &
+Activity-01 \newline Sequence-01 \newline Class-01 &
+\texttt{GET /orders/me} \newline \texttt{GET /orders/:id} \newline \texttt{POST /orders/:id/cancel} \newline \path{apps/web/app/orders/*} (tải khi mở hoặc bấm tải lại, không polling) &
+API-T07, API-T08 \newline INT-T03 \newline WEB-T07 \newline E2E-T07 \\
+\hline
+
+\textbf{FR-07} &
+US-07 / UC-05 \newline Quản lý trạng thái đơn (Barista) &
+Activity-01 \newline Sequence-01 \newline Class-01 &
+\texttt{GET /orders} \newline \texttt{PATCH /orders/:id/status} \newline \texttt{order-status.ts} (State Machine) \newline \path{apps/web/app/staff/page.tsx} &
+API-T05 \newline INT-T04 \newline WEB-T10 \\
+\hline
+
+\textbf{FR-08} &
+US-08 / UC-06 \newline Quản lý món Admin \& Gạt tạm hết &
+Activity-01 \newline Class-01 &
+\texttt{GET /products/manage} \newline \texttt{POST /products} \newline \texttt{PATCH /products/:id} \newline \texttt{PATCH /products/:id/} \path{availability} \newline \path{apps/web/app/staff/products} &
+API-T01 \newline INT-T04 \newline WEB-T11 \\
+\hline
+
+\textbf{FR-09} &
+US-09 -- Khuyến mãi và Voucher (Must) &
+Class-01 \newline C4-Container &
+\path{GET/POST /promotions} \newline \path{POST /promotions/validate} \newline \path{PATCH /promotions/:id} \newline \texttt{OrdersService.create} \newline \path{/staff/promotions}, checkout &
+API-T12 \newline API-T06 \newline INT-T05 \newline WEB-T13 \\
+\hline
+
+\textbf{FR-10} &
+US-10 / UC-07 \newline Quản lý nhân viên Admin (Khóa/Mở) &
+Class-01 \newline ADR-004 &
+Cột \texttt{isActive} trong bảng User \newline \texttt{GET /staff} \newline \texttt{PATCH /staff/:id/status} \newline \path{apps/web/app/staff/employees} &
+API-T03, API-T10 \newline INT-T04 \newline WEB-T09, WEB-T12 \\
+\hline
+
+\textbf{FR-11} &
+US-11 -- Tích điểm thành viên (Must) &
+Class-01 \newline Sequence-01 &
+\texttt{GET /loyalty/me} \newline \texttt{OrdersService.create/} \newline \texttt{cancelOrderIn}\allowbreak\texttt{Transaction} \newline \texttt{PaymentsService.create} \newline \texttt{/checkout}, \texttt{/account} &
+API-T13 \newline API-T06, API-T07, API-T09 \newline INT-T06 \newline WEB-T14 \\
+\hline
+\end{longtable}
+
+\subsubsection{Tổng kết độ phủ Truy vết}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|p{3.1cm}|p{3.0cm}|X|}
+\hline
+\textbf{Hạng mục đánh giá} & \textbf{Chỉ số thực tế} & \textbf{Đánh giá nghiệm thu} \\
+\hline
+Yêu cầu chức năng Must (FR-01 $\to$ FR-11) & 11 / 11 (100\% hiện thực) & Mã nguồn hiện thực các phân hệ; FR-09/FR-11 có ánh xạ API, giao diện và test tương ứng. \\
+\hline
+Khuyến mãi và tích điểm (FR-09, FR-11) & 2 / 2 (100\% ánh xạ) & Đã có nghiệp vụ, endpoint, giao diện và liên kết test; các tầng test chưa chạy được nêu riêng bên dưới. \\
+\hline
+Yêu cầu phi chức năng (NFR-01, NFR-02) & 2 / 2 (100\%) & Thỏa mãn đầy đủ về khả năng triển khai Docker/CI-CD và tính bảo trì sạch sẽ. \\
+\hline
+Sơ đồ thiết kế hệ thống (Task 2 \& Task 3) & 4 / 4 (100\%) & Hoàn tất đồng bộ mã nguồn PlantUML và bản vẽ đồ họa: Activity, Sequence, Class, Deployment diagrams. \\
+\hline
+Kết quả chạy test trong lần cập nhật & Backend: 159/159 PASS & Frontend, Integration và E2E được ghi theo kết quả chạy thực tế; không suy diễn thành PASS nếu chưa chạy. \\
+\hline
+\end{tabularx}
+\caption{Tổng kết độ phủ truy vết yêu cầu hệ thống BrewLite}
+\end{table}
+% ============================================================
+\section{Cấu trúc repository và hồ sơ bàn giao}
+% ============================================================
+
+% ------------------------------------------------------------
+\subsection{Checklist nộp bài}
+% ------------------------------------------------------------
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|c|X|X|}
+\hline
+\textbf{STT} & \textbf{Hạng mục} & \textbf{Minh chứng / Trạng thái} \\
+\hline
+1 & Link repository và quyền truy cập cho giảng viên & \url{https://github.com/Thori2724/BrewLite-CNPM-nh-m-12} \newline Nhánh phát hành: \texttt{main} \newline Nhánh tích hợp: \texttt{some-diagram-and-SRS} \\
+\hline
+2 & SRS, đặc tả use-case và ma trận truy vết & \texttt{docs/requirements/srs-task-1.2.md} \newline \texttt{docs/requirements/use-case-đặc-tả-task 1.3.md} \newline \texttt{docs/traceability-matrix.md} \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+3 & Activity, Sequence, Class và Deployment diagram & \texttt{docs/diagrams/activity-diagram.*} \newline \texttt{docs/diagrams/sequencediagram.*} \newline \texttt{docs/diagrams/classdiagram.*} \newline \texttt{docs/architecture/deployment-diagram*} \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+4 & Mã nguồn Frontend, Backend và Migration & \texttt{apps/web/} (Next.js 16) \newline \texttt{apps/api/} (NestJS 11) \newline \texttt{apps/api/prisma/} (Schema + Migrations) \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+5 & Unit test, Integration test và E2E test & Backend unit: 159/159 PASS (10 suites) \newline Integration: 6 suites, NOT RUN (PostgreSQL local không chạy) \newline Frontend và E2E: xem trạng thái xác minh tại Task 5.2 \newline E2E có 16 test case \\
+\hline
+6 & Pipeline CI/CD chạy thành công & \texttt{.github/workflows/ci.yml} \newline \texttt{.github/workflows/cd.yml} \newline Minh chứng: PR \#30 (fail), PR \#32 (pass) \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+7 & URL Production, API và Health check & Web: \url{https://brewlite-web-6sml.onrender.com} \newline API: \url{https://brewlite-api-aj31.onrender.com} \newline Health: \url{https://brewlite-api-aj31.onrender.com/health} \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+8 & Release notes, README và hướng dẫn Rollback & \texttt{docs/release-notes-v1.0.0.md} \newline \texttt{README.md}, \texttt{docs/deployment.md} \newline \texttt{.github/workflows/rollback.yml} \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+9 & Video/demo và Sprint Retrospective & Video Demo Google Drive: \newline \url{https://drive.google.com/file/d/1ee_Dqq-_FKyyMiGw4DBG6gHpICcD7xKM/view?usp=sharing} \newline Tài liệu: \texttt{docs/sprint-retrospective.md} \newline \textbf{[Hoàn thành $\checkmark$]} \\
+\hline
+\end{tabularx}
+\caption{Checklist nộp bài Assignment 2}
+\end{table}
+
+\makeatletter
+\AtEndDocument{\immediate\write\@auxout{\string\newlabel{LastPage}{{}{\thepage}}}}
+\makeatother
+\end{document}
