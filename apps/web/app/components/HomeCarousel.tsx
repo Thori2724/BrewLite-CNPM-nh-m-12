@@ -12,23 +12,15 @@ interface CarouselSlide {
   sideValue?: string;
   promoCode?: string;
   promoDetail?: string;
-  containerClass: string;
-  badgeClass: string;
-  titleClass: string;
-  descriptionClass: string;
 }
 
 const SLIDES: readonly CarouselSlide[] = [
   {
     id: 'about',
-    badge: 'GIỚI THIỆU',
-    title: 'Không gian cà phê & trà thủ công BrewLite',
+    badge: 'THỰC ĐƠN BREWLITE',
+    title: 'Một ly cà phê, một ngày trọn vẹn',
     description:
-      'Đặt món nhanh tại quầy hoặc mang đi với hương vị cà phê rang mộc và lá trà chọn lọc mỗi ngày.',
-    containerClass: 'bg-gradient-to-br from-kombu to-kombu/90 text-bone',
-    badgeClass: 'bg-bone/15 text-tan border border-tan/30',
-    titleClass: 'text-bone',
-    descriptionClass: 'text-bone/85',
+      'Tuyển chọn các món cà phê, trà và bánh mộc mạc, được chăm chút kỹ lưỡng từ nguyên liệu đến từng giọt chiết xuất.',
   },
   {
     id: 'featured',
@@ -38,10 +30,6 @@ const SLIDES: readonly CarouselSlide[] = [
       'Thưởng thức Cà phê sữa đá, Trà đào cam sả, Trà sữa truyền thống và Bánh Croissant được chuẩn bị tươi mới mỗi ngày.',
     sideLabel: 'Đa dạng lựa chọn',
     sideValue: 'Cà phê · Trà · Trà sữa · Bánh',
-    containerClass: 'bg-gradient-to-br from-cream via-bone/75 to-tan/50 text-noir',
-    badgeClass: 'bg-tan/60 text-kombu border border-tan',
-    titleClass: 'text-noir',
-    descriptionClass: 'text-noir/75',
   },
   {
     id: 'promo',
@@ -51,12 +39,11 @@ const SLIDES: readonly CarouselSlide[] = [
       'Nhập mã BREW10 ở bước thanh toán để được giảm 10% giá trị đơn hàng, tối đa 15.000đ.',
     promoCode: 'BREW10',
     promoDetail: 'Giảm 10%, tối đa 15.000đ',
-    containerClass: 'bg-gradient-to-br from-noir to-kombu text-bone',
-    badgeClass: 'bg-moss/25 text-bone border border-moss/50',
-    titleClass: 'text-bone',
-    descriptionClass: 'text-bone/85',
   },
 ];
+
+const SLIDE_TITLE_CLASS =
+  'font-display text-lg sm:text-2xl font-bold leading-snug sm:leading-tight tracking-tight text-bone';
 
 export default function HomeCarousel() {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -95,25 +82,23 @@ export default function HomeCarousel() {
         onScroll={handleScroll}
         className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
-        {SLIDES.map((slide) => (
+        {SLIDES.map((slide, index) => (
           <article
             key={slide.id}
             data-testid={`carousel-slide-${slide.id}`}
-            className={`w-full shrink-0 snap-start p-5 sm:p-8 flex flex-col justify-center min-h-[164px] sm:min-h-[188px] ${slide.containerClass}`}
+            className="w-full shrink-0 snap-start bg-gradient-to-br from-kombu to-kombu/90 text-bone px-4 py-4 sm:px-8 sm:py-5 flex flex-col justify-center min-h-[144px] sm:min-h-[156px]"
           >
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div className="max-w-2xl space-y-2">
-                <span
-                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wider ${slide.badgeClass}`}
-                >
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
+              <div className="max-w-2xl space-y-1.5">
+                <span className="inline-block rounded-full border border-tan/30 bg-bone/15 px-3 py-0.5 text-[11px] sm:text-xs font-bold tracking-wider text-tan">
                   {slide.badge}
                 </span>
-                <h2
-                  className={`font-display text-xl sm:text-2xl font-bold tracking-tight ${slide.titleClass}`}
-                >
-                  {slide.title}
-                </h2>
-                <p className={`text-sm sm:text-base leading-relaxed ${slide.descriptionClass}`}>
+                {index === 0 ? (
+                  <h1 className={SLIDE_TITLE_CLASS}>{slide.title}</h1>
+                ) : (
+                  <h2 className={SLIDE_TITLE_CLASS}>{slide.title}</h2>
+                )}
+                <p className="text-xs sm:text-sm leading-relaxed text-bone/85">
                   {slide.description}
                 </p>
               </div>
@@ -121,27 +106,27 @@ export default function HomeCarousel() {
               {slide.id === 'about' && (
                 <div
                   aria-hidden="true"
-                  className="hidden md:flex size-18 shrink-0 items-center justify-center rounded-full border border-tan/30 bg-bone/10 text-tan"
+                  className="hidden md:flex size-16 shrink-0 items-center justify-center rounded-full border border-tan/30 bg-bone/10 text-tan"
                 >
-                  <CoffeeIcon className="size-9" />
+                  <CoffeeIcon className="size-8" />
                 </div>
               )}
 
               {slide.sideValue && (
-                <div className="hidden md:block shrink-0 rounded-card border border-tan bg-cream/85 px-4 py-3 text-right">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-kombu">
+                <div className="hidden md:block shrink-0 rounded-card border border-tan/35 bg-bone/12 px-4 py-2.5 text-right">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-tan">
                     {slide.sideLabel}
                   </p>
-                  <p className="mt-1 text-sm font-medium text-noir">{slide.sideValue}</p>
+                  <p className="mt-1 text-sm font-medium text-bone">{slide.sideValue}</p>
                 </div>
               )}
 
               {slide.promoCode && (
-                <div className="shrink-0 rounded-card border border-tan/40 bg-bone/12 px-4 py-3 text-left md:text-right">
+                <div className="shrink-0 rounded-card border border-tan/35 bg-bone/12 px-4 py-2.5 text-left md:text-right">
                   <p className="text-xs font-semibold uppercase tracking-wider text-tan">
                     Mã khuyến mãi
                   </p>
-                  <p className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-wider text-bone">
+                  <p className="mt-0.5 font-display text-lg sm:text-xl font-bold tracking-wider text-bone">
                     {slide.promoCode}
                   </p>
                   {slide.promoDetail && (
@@ -155,7 +140,7 @@ export default function HomeCarousel() {
       </div>
 
       {/* Thanh điều khiển đơn giản: chấm tròn và nút trái/phải */}
-      <div className="flex items-center justify-between border-t border-tan/50 bg-cream px-4 sm:px-6 py-2.5">
+      <div className="flex items-center justify-between border-t border-tan/50 bg-cream px-4 sm:px-6 py-2">
         <div className="flex items-center gap-2" role="group" aria-label="Chọn slide">
           {SLIDES.map((slide, index) => {
             const isActive = activeIndex === index;
