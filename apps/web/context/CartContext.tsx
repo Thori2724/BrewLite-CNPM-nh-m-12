@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import {
   CartItem,
   addItemToCart,
@@ -49,6 +49,7 @@ const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, dispatch] = useReducer(cartReducer, []);
+  const itemsRef = useRef<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [storageError, setStorageError] = useState(false);
 
@@ -60,6 +61,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (isMounted) {
         try {
           const saved = loadCartFromStorage();
+          itemsRef.current = saved;
           dispatch({ type: 'INIT', payload: saved });
         } catch {
           setStorageError(true);
@@ -74,6 +76,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (e.key === CART_STORAGE_KEY && isMounted) {
         try {
           const updated = loadCartFromStorage();
+          itemsRef.current = updated;
           dispatch({ type: 'INIT', payload: updated });
         } catch {
           setStorageError(true);
@@ -94,26 +97,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addToCart = (
     item: Omit<CartItem, 'id'> & { id?: string }
   ): { ok: boolean; error?: string } => {
-    const result = addItemToCart(items, item);
+    const result = addItemToCart(itemsRef.current, item);
     if (!result.ok) {
       return { ok: false, error: result.error };
     }
+    itemsRef.current = result.cart;
     dispatch({ type: 'SET_ITEMS', payload: result.cart });
     return { ok: true };
   };
 
   const updateQuantity = (id: string, quantity: number) => {
-    const newCart = updateItemQuantity(items, id, quantity);
+    const newCart = updateItemQuantity(itemsRef.current, id, quantity);
+    itemsRef.current = newCart;
     dispatch({ type: 'SET_ITEMS', payload: newCart });
   };
 
   const removeFromCart = (id: string) => {
-    const newCart = removeItemFromCart(items, id);
+    const newCart = removeItemFromCart(itemsRef.current, id);
+    itemsRef.current = newCart;
     dispatch({ type: 'SET_ITEMS', payload: newCart });
   };
 
   const clearAll = () => {
     const newCart = clearCart();
+    itemsRef.current = newCart;
     dispatch({ type: 'SET_ITEMS', payload: newCart });
   };
 
