@@ -210,11 +210,17 @@ describe('Task 18 - Trang chi tiết & theo dõi đơn hàng (/orders/[id])', ()
     // Tổng tiền đơn hàng nguyên vẹn từ server: 136.000đ
     expect(screen.getByTestId('order-total-amount')).toHaveTextContent('136.000đ');
 
-    // Lịch sử thanh toán: hiện Ví điện tử (ZaloPay/Momo), •••• 4321, Thành công
+    // Lịch sử thanh toán: hiện Ví điện tử (ZaloPay/Momo), thời gian, Thành công; KHÔNG hiện •••• hay 4 số cuối
     const paymentItem = screen.getByTestId('payment-history-item');
     expect(within(paymentItem).getByText('Ví điện tử (ZaloPay/Momo)')).toBeInTheDocument();
-    expect(within(paymentItem).getByText('•••• 4321')).toBeInTheDocument();
+    expect(
+      within(paymentItem).getByText(
+        `Thời gian: ${formatVietnamDateTime(paidOrder.payments![0].createdAt)}`
+      )
+    ).toBeInTheDocument();
     expect(within(paymentItem).getByText('Thành công')).toBeInTheDocument();
+    expect(within(paymentItem).queryByText(/••••/)).not.toBeInTheDocument();
+    expect(within(paymentItem).queryByText(/4321/)).not.toBeInTheDocument();
 
     // Đơn PAID không hiện nút thử lại thanh toán nhưng CÓ nút Hủy đơn (Task 14)
     expect(screen.queryByRole('button', { name: /thanh toán/i })).not.toBeInTheDocument();
@@ -281,6 +287,61 @@ describe('Task 18 - Trang chi tiết & theo dõi đơn hàng (/orders/[id])', ()
       );
     });
     expect(ordersService.getOrderByIdApi).not.toHaveBeenCalled();
+  });
+
+  it('6b. Lịch sử thanh toán có accountLast4: KHÔNG hiện "••••" hay 4 số cuối, vẫn hiện phương thức, thời gian, trạng thái và lý do lỗi', async () => {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInSession));
+    const orderWithPayments: OrderResponse = {
+      ...MOCK_SEED_ORDERS[2],
+      id: 'ord-hide-last4-check',
+      orderNumber: 2468,
+      status: 'PAID',
+      createdAt: '2026-11-05T04:00:00.000Z',
+      payments: [
+        {
+          id: 'pay-failed-1',
+          method: 'CARD',
+          accountLast4: '0000',
+          status: 'FAILED',
+          failureReason: 'Giao dịch bị từ chối (mô phỏng)',
+          createdAt: '2026-11-05T04:05:00.000Z',
+        },
+        {
+          id: 'pay-success-2',
+          method: 'WALLET',
+          accountLast4: '0001',
+          status: 'SUCCESS',
+          failureReason: null,
+          createdAt: '2026-11-05T04:08:00.000Z',
+        },
+      ],
+    };
+    mockParams = { id: orderWithPayments.id };
+    vi.mocked(ordersService.getOrderByIdApi).mockResolvedValueOnce(orderWithPayments);
+
+    renderOrderDetail();
+
+    expect(await screen.findByTestId('order-number-heading')).toHaveTextContent('#2468');
+    const paymentItems = screen.getAllByTestId('payment-history-item');
+    expect(paymentItems).toHaveLength(2);
+
+    // Giao dịch mới nhất (WALLET - SUCCESS) lên trước
+    expect(within(paymentItems[0]).getByText('Ví điện tử (ZaloPay/Momo)')).toBeInTheDocument();
+    expect(within(paymentItems[0]).getByText('Thời gian: 05/11/2026 11:08')).toBeInTheDocument();
+    expect(within(paymentItems[0]).getByText('Thành công')).toBeInTheDocument();
+
+    // Giao dịch thất bại (CARD - FAILED) vẫn hiện phương thức, thời gian, trạng thái và lý do lỗi
+    expect(within(paymentItems[1]).getByText('Chuyển khoản ngân hàng')).toBeInTheDocument();
+    expect(within(paymentItems[1]).getByText('Thời gian: 05/11/2026 11:05')).toBeInTheDocument();
+    expect(within(paymentItems[1]).getByText('Thất bại')).toBeInTheDocument();
+    expect(
+      within(paymentItems[1]).getByText('Lý do lỗi: Giao dịch bị từ chối (mô phỏng)')
+    ).toBeInTheDocument();
+
+    // Tuyệt đối không hiển thị •••• hay 4 số cuối ở chi tiết đơn
+    expect(screen.queryByText(/••••/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0000/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0001/)).not.toBeInTheDocument();
   });
 });
 
